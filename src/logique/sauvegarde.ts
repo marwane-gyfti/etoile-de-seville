@@ -6,7 +6,7 @@ export const VERSION = 2
 export const CLE = 'seville.sauvegarde'
 export const CLE_PRECEDENTE = 'seville.sauvegarde.precedente'
 
-export type NomParcours = 'route' | 'feria' | 'histoire'
+export type NomParcours = 'route' | 'feria' | 'histoire' | 'escape'
 export interface EnCours { id: string; niveau: number; etat: any; aides: number }
 export interface Sauvegarde {
   version: number
@@ -17,6 +17,8 @@ export interface Sauvegarde {
   feria: { enCours: EnCours | null }
   // etape : identifiant du pas en cours, vide avant de commencer. aLire : pages du Carnet gagnées, pas encore ouvertes.
   histoire: { etape: string; choix: Record<string, string>; aLire: number[]; enCours: EnCours | null }
+  // finis : coffrets ouverts. aLire : le lieu dont la page « Ce qui est vrai » attend. gardes : coffrets commencés puis laissés.
+  escape: { finis: string[]; aLire: string; gardes: Record<string, any>; enCours: EnCours | null }
   souvenirs: Souvenirs // pages lues du Carnet
 }
 type Stockage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -24,7 +26,7 @@ type Stockage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 export const neuve = (): Sauvegarde => ({
   version: VERSION, niveaux: niveauxNeufs(), vues: [], dernier: 'route',
   route: { n: 0, derniers: [], enCours: null }, feria: { enCours: null },
-  histoire: { etape: '', choix: {}, aLire: [], enCours: null }, souvenirs: {},
+  histoire: { etape: '', choix: {}, aLire: [], enCours: null }, escape: { finis: [], aLire: '', gardes: {}, enCours: null }, souvenirs: {},
 })
 
 // MIGRATIONS[n] transforme une sauvegarde de version n en version n + 1.
@@ -51,7 +53,7 @@ export function lire(brut: string | null): Sauvegarde | null {
     while (s.version < VERSION) s = { ...MIGRATIONS[s.version](s), version: s.version + 1 }
     const n = neuve()
     const r = { ...n, ...s, niveaux: { ...n.niveaux, ...s.niveaux } }
-    for (const p of ['route', 'feria', 'histoire'] as const) { r[p] = { ...n[p], ...s[p] }; r[p].enCours = sain(r[p].enCours) }
+    for (const p of ['route', 'feria', 'histoire', 'escape'] as const) { r[p] = { ...n[p], ...s[p] }; r[p].enCours = sain(r[p].enCours) }
     return r
   } catch {
     return null

@@ -64,3 +64,49 @@ Règle : aucune anecdote sans source ouverte. Pages consultées le 29 décembre 
 ## 14. La Cabalgata
 - Première édition en 1918 : https://www.ateneodesevilla.es/cabalgata/historia/
 - Horaires 2027 (appoint, aucune page officielle trouvée) : https://www.mundocofrade.es/articulo/actualidad/cabalgata-reyes-magos-sevilla-2027-recorrido-horarios-mapa/20261226170000009093.html
+
+# Les huit coffrets
+
+Les coffrets, leurs mécanismes et Inés Quiroga sont inventés. Les faits de la page « Ce qui est vrai » viennent de ces sources.
+
+## Itálica
+- Mosaïque du planétarium : https://artsandculture.google.com/story/d%C3%ADas-de-dioses/SgUBtldm2gKDLw
+- Samedi et dimanche : https://www.cnrtl.fr/etymologie/samedi et https://www.cnrtl.fr/etymologie/dimanche
+- Fondation et Trajan : https://www.spain.info/es/lugares-interes/conjunto-arqueologico-italica/ et https://www.rah.es/wp-content/uploads/2024/06/1_Italica_Pilar-Leon-Castro-Alonso.pdf
+- Sieste et sexta : https://dle.rae.es/siesta
+
+## Cordoue
+- Fondation de Medina Azahara : https://core.ac.uk/download/524714027.pdf
+- Bassin de mercure, raconté par les chroniqueurs (p. 392-393) : https://newdiscoveries.sites.uu.nl/wp-content/uploads/sites/712/2025/04/Elsa-Cardoso_The-Scenography-of-Power_Medieval-Encounters-002.pdf
+- Codex Vigilanus, neuf chiffres sans zéro : https://www.condadodecastilla.es/blog/los-primeros-numeros-arabigos-en-la-europa-cristiana-medieval-los-codices-ovetense-y-albeldense/ et (appoint) https://en.wikipedia.org/wiki/Codex_Vigilanus
+
+## Tolède
+- Azarquiel, horloges à eau et azafea : https://mathshistory.st-andrews.ac.uk/DSB/al_zarqali.pdf et (appoint) https://es.wikipedia.org/wiki/Azafea
+- Traduction à deux : https://lirias.kuleuven.be/server/api/core/bitstreams/6a05ce86-fdf2-4ee0-b882-f91b621827cd/content
+- Noms arabes des étoiles : https://archive.aramcoworld.com/issue/201005/arabic.in.the.sky.htm et (appoint) https://en.wikipedia.org/wiki/List_of_Arabic_star_names
+- Livre des jeux : https://rbme.patrimonionacional.es/s/rbme-expo/page/cod15
+
+## Grenade
+- Patio des Lions : https://www.alhambra-patronato.es/edificios-lugares/patio-de-los-leones et (appoint) https://en.wikipedia.org/wiki/Court_of_the_Lions
+- Lions qui donnent l'heure, donné comme légende : https://www.visitanddo.com/curiosidades-del-patio-de-los-leones-la-alhambra-granada/
+- Alcaicería (appoint) : https://en.wikipedia.org/wiki/Alcaicer%C3%ADa_of_Granada
+
+## Salamanque
+- Grammaire de Nebrija : https://data.cerl.org/istc/ia00902000 et https://www.cervantesvirtual.com/obra/gramatica-castellana/
+- La grenouille (appoint) : https://es.wikipedia.org/wiki/Rana_de_Salamanca
+- Casa de las Conchas : https://spain.info/en/places-of-interest/casa-las-conchas et https://www.amusingplanet.com/2020/10/casa-de-las-conchas-house-of-shells.html
+- Ñ et abréviations : https://www.rae.es/ortografía/origen-de-las-abreviaciones-gráficas
+- Du latin au castillan : https://dle.rae.es/hoja , https://dle.rae.es/hija , https://dle.rae.es/harina , https://dle.rae.es/mujer
+
+## La Manche
+- Quichotte, édition de 1605 et chapitre VIII : https://cvc.cervantes.es/literatura/clasicos/quijote/edicion/parte1/portada/default.htm et https://cvc.cervantes.es/literatura/clasicos/quijote/edicion/parte1/cap08/default.htm
+- Vents et fenêtres du moulin : https://cultura.castillalamancha.es/culturaenredclm/ingenios-de-aire-y-agua-molinos-de-castilla-la-mancha et (appoint) https://es.wikipedia.org/wiki/Molinos_de_Campo_de_Criptana
+
+## Cadix
+- Constitution de 1812 : https://www.congreso.es/es/cem/const1812
+- Tours de guet : https://revistascientificas.us.es/index.php/LAB-ARTE/article/download/19125/16704/71782 et https://www.juntadeandalucia.es/organismos/consejo/sesion/detalle/45044.html
+
+## Madrid
+- Horloge de Losada : https://www.comunidad.madrid/press-releases/download/28812
+- Douze raisins : https://www.elcafedelahistoria.com/doce-uvas-nochevieja-origen/ et https://theobjective.com/cultura/2026-12-27/historia-canalla-verdadera-historia-doce-uvas-nochevieja/
+- Kilomètre zéro et routes : https://www.miradormadrid.com/placa-del-kilometro-cero/ et (appoint) https://en.wikipedia.org/wiki/List_of_national_roads_in_Spain

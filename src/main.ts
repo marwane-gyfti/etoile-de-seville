@@ -1,10 +1,13 @@
 import { CARNET } from './contenu/carnet'
+import { LIEUX, trouverLieu } from './contenu/coffres'
 import { chapitre, CHEMINS, DECORS_CHAPITRES, PAGE_FINALE, PAS, pasSuivant, trouverPas, visibles } from './contenu/histoire'
 import { ETAPES, type Decor } from './contenu/route'
 import { TEXTES as T } from './contenu/textes'
 import * as horsligne from './horsligne'
 import { JEUX } from './jeux'
+import { carte, PIECES } from './jeux/coffre-dessins'
 import type { Bilan, Instance } from './jeux/commun'
+import { creerCoffre } from './logique/coffre'
 import { avancer, COEURS, creerCourse, geste, multiplicateur, nouvelleGraine, type Course, type Evenement } from './logique/course'
 import { NIVEAU_MAX, type Choix, type Porte } from './logique/portes'
 import { ARCADES, ENIGMES, PAR_ETAPE, prochaineEpreuve } from './logique/route'
@@ -171,7 +174,7 @@ const boutonGalop = () => bouton('galop', T.galop, 'galop')
 const nomJeu = (id: string) => T.jeux[id].nom
 // Le pas de l'histoire en cours, si c'est bien l'histoire qui se joue.
 const pasJoue = () => (courant?.parcours === 'histoire' && !courant.fini ? trouverPas(sauvegarde.histoire.etape) : undefined)
-const nomCourant = () => { const p = pasJoue(); return p?.type === 'enigme' ? p.titre : nomJeu(courant!.ec.id) }
+const nomCourant = () => { const p = pasJoue(); if (courant?.parcours === 'escape') return trouverLieu(courant.ec.etat.lieu).nom; return p?.type === 'enigme' ? p.titre : nomJeu(courant!.ec.id) }
 const typeJeu = (id: string) => (id === 'chevauchee' ? 'chevauchee' : JEUX[id].sorte)
 
 function decor(d: Decor = ETAPES[0].decor) {
@@ -187,7 +190,7 @@ function accueil() {
   demonter()
   decor(etapeRoute().decor)
   const d = sauvegarde.dernier, h = sauvegarde.histoire, pas = trouverPas(h.etape), ec = sauvegarde[d].enCours
-  const reprise = d === 'histoire' ? pas && `${T.chapitre(chapitre(pas.id))}${'titre' in pas ? ` · ${pas.titre}` : ''}` : ec && `${T[d]} · ${nomJeu(ec.id)}`
+  const reprise = d === 'histoire' ? pas && `${T.chapitre(chapitre(pas.id))}${'titre' in pas ? ` · ${pas.titre}` : ''}` : ec && `${T[d]} · ${d === 'escape' ? trouverLieu(ec.etat.lieu).nom : nomJeu(ec.id)}`
   const pret = etat && (etat.pret ? `<b class="ok">✓</b> ${T.pretCourt}` : T.pasPret)
   const detailHistoire = pas ? T.chapitre(chapitre(pas.id)) : h.etape ? T.histoireFinie : T.histoireDetail
   montrer('accueil', 'accueil', `
@@ -195,6 +198,7 @@ function accueil() {
     <nav>
       ${reprise ? bouton('continuerPartie', T.continuer, 'principal', reprise) : ''}
       ${reprise && d === 'histoire' ? '' : bouton('histoire', T.histoire, reprise ? '' : 'principal', detailHistoire)}
+      ${reprise && d === 'escape' ? '' : bouton('escape', T.escape, '', T.escapeDetail)}
       ${reprise && d === 'route' ? '' : bouton('route', T.route, '', T.routeDetail)}
       <div class="paire">${bouton('feria', T.feria, '', T.feriaDetail)}${bouton('galop', T.galop, 'galop', T.galopDetail)}</div>
       ${horsligne.majPrete() ? bouton('maj', T.majPrete) : ''}
@@ -252,7 +256,7 @@ function ouvrir(parcours: NomParcours, ec: EnCours, reprise = false) {
     })
   }
   // Une énigme de l'histoire s'ouvre toujours sur sa mise en scène.
-  if (!sauvegarde.vues.includes(ec.id) || (!reprise && pasJoue()?.type === 'enigme')) return regle()
+  if (!sauvegarde.vues.includes(ec.id) || (!reprise && (parcours === 'escape' || pasJoue()?.type === 'enigme'))) return regle()
   repartir(reprise)
 }
 function preparerCourse() {
@@ -274,8 +278,9 @@ function repartir(avecDecompte = true) {
 }
 function regle() {
   const id = courant!.ec.id, pas = pasJoue()
+  const lieu = courant!.parcours === 'escape' ? trouverLieu(courant!.ec.etat.lieu) : null
   const lignes = id === 'chevauchee' ? T.aideLignes : [T.jeux[id].regle]
-  montrer(couche, 'regle', `<div class="carte"><h2>${nomCourant()}</h2>${pas?.type === 'enigme' ? `<p>${pas.intro}</p>` : ''}<ul>${lignes.map((l) => `<li>${l}</li>`).join('')}</ul></div>
+  montrer(couche, 'regle', `<div class="carte"><h2>${nomCourant()}</h2>${pas?.type === 'enigme' ? `<p>${pas.intro}</p>` : ''}${lieu ? `<p>${lieu.intro}</p>` : ''}<ul>${lignes.map((l) => `<li>${l}</li>`).join('')}</ul></div>
     <nav>${bouton('regleLue', T.jouer, 'principal')}${boutonGalop()}</nav>`)
 }
 
@@ -287,11 +292,12 @@ function finir(b: Bilan, passe = false) {
   const { ec, parcours } = courant, type = typeJeu(ec.id)
   const n = niveauDe(ec.id)
   // Les énigmes de l'histoire ont une difficulté fixe, elles ne règlent pas celle des autres modes.
-  if (type === 'enigme' && parcours !== 'histoire') n.niveau += passe || ec.aides >= 3 ? -1 : ec.aides === 0 ? 1 : 0
+  if (type === 'enigme' && parcours !== 'histoire' && parcours !== 'escape') n.niveau += passe || ec.aides >= 3 ? -1 : ec.aides === 0 ? 1 : 0
   else if (type === 'arcade' && !passe) n.niveau += b.reussi ? 1 : -1
   n.niveau = Math.max(1, Math.min(NIVEAU_MAX, n.niveau))
   sauvegarde[parcours].enCours = null
   if (parcours === 'route') { sauvegarde.route.n++; sauvegarde.route.derniers = [...sauvegarde.route.derniers, ec.id].slice(-6) }
+  if (parcours === 'escape') { const e = sauvegarde.escape, { lieu } = ec.etat; delete e.gardes[lieu]; if (!e.finis.includes(lieu)) e.finis.push(lieu); e.aLire = lieu }
   if (parcours === 'histoire') terminerPas(pas?.type === 'enigme' ? pas.pages : [])
   sauver()
   if (passe) { arreter(); return suivre(parcours) }
@@ -313,6 +319,7 @@ function finir(b: Bilan, passe = false) {
 function suivre(parcours: NomParcours) {
   if (parcours === 'feria') return feria()
   if (parcours === 'histoire') return histoire()
+  if (parcours === 'escape') return escape()
   route()
 }
 function route() {
@@ -378,11 +385,39 @@ function bulle() {
   histoire()
 }
 
+// ---------- Les huit coffrets ----------
+function escape() {
+  const e = sauvegarde.escape
+  // Un coffret laissé en route retourne à sa place, on le retrouve tel quel.
+  if (e.enCours) { e.gardes[e.enCours.etat.lieu] = e.enCours.etat; e.enCours = null; sauver() }
+  arreter()
+  demonter()
+  decor()
+  if (e.aLire) return pageVraie(e.aLire)
+  const suivant = LIEUX.find((l) => !e.finis.includes(l.id)), rang = (id: string) => LIEUX.findIndex((l) => l.id === id)
+  montrer('accueil', 'escape', `<header><h2>${suivant ? T.escape : T.coffre.finTitre}</h2><p>${suivant ? T.coffre.accroche : T.coffre.finTexte}</p></header>
+    ${carte(LIEUX.map((l) => l.id), e.finis, suivant?.id)}
+    <div class="stands">${LIEUX.map((l, i) => (e.finis.includes(l.id) ? bouton(`vrai:${l.id}`, `✓ ${T.coffre.ouvrir(i + 1, l.nom)}`) : l === suivant ? bouton(`lieu:${l.id}`, T.coffre.ouvrir(i + 1, l.nom), 'principal') : `<span class="bouton close">${T.coffre.ouvrir(rang(l.id) + 1, l.nom)}</span>`)).join('')}</div>
+    <nav><div class="paire">${boutonGalop()}${bouton('accueil', T.accueil)}</div></nav>`)
+}
+function ouvrirLieu(id: string) {
+  const e = sauvegarde.escape
+  e.gardes[id] ??= creerCoffre(trouverLieu(id), id !== LIEUX[0].id)
+  ouvrir('escape', { id: 'coffre', niveau: 1, etat: e.gardes[id], aides: 0 })
+}
+const CLASSES = { Attesté: 'atteste', Légende: 'legende', Discuté: 'discute' }
+function pageVraie(id: string) {
+  const l = trouverLieu(id), n = LIEUX.indexOf(l)
+  montrer('accueil', 'page', `<div class="carte feuille vrai defile"><header><svg viewBox="0 0 100 100">${PIECES[n]}</svg><div><small>${T.coffre.vrai}</small><h2>${l.nom}</h2></div></header>
+    ${l.vrai.map((v) => `<section><h3>${v.titre}</h3><p>${v.texte}</p><p class="etiquette ${CLASSES[v.etiquette]}"><b>${v.etiquette}</b>${v.detail ? ` ${v.detail}` : ''}</p></section>`).join('')}</div>
+    <nav>${bouton('vraiLu', T.suite, 'principal')}<div class="paire">${boutonGalop()}${bouton(`lieu:${id}`, T.coffre.refaire)}</div></nav>`)
+}
+
 // ---------- Le Carnet ----------
 const pageCarnet = (n: number, titre = T.page(n)) => {
   const p = CARNET[n - 1]
   return `<div class="carte feuille">${vignette(n)}<small>${titre}</small><h2>${p.titre}</h2><p>${p.texte}</p>
-    <p class="etiquette ${{ Attesté: 'atteste', Légende: 'legende', Discuté: 'discute' }[p.etiquette]}"><b>${p.etiquette}</b>${p.detail ? ` ${p.detail}` : ''}</p>
+    <p class="etiquette ${CLASSES[p.etiquette]}"><b>${p.etiquette}</b>${p.detail ? ` ${p.detail}` : ''}</p>
     ${p.lieu ? `<p class="lieu"><b>${T.aVoir} :</b> ${p.lieu}</p>` : ''}</div>`
 }
 const lues = () => Object.keys(sauvegarde.souvenirs).map(Number).sort((a, b) => a - b)
@@ -414,17 +449,18 @@ function donnerAide(n: 1 | 2 | 3) {
   // Les jeux qui se jouent dans le temps (cloches) se relancent eux-mêmes dans aide().
   const pas = pasJoue(), generique = instance!.aide!(n)
   const texte = (pas?.type === 'enigme' && pas.aides?.[n - 1]) || generique
+  if (courant!.fini) return
   indice.textContent = texte
   indice.hidden = false
   sauver()
-  if (n === 3) finir({ reussi: true })
+  if (n === 3 && !instance!.passer) finir({ reussi: true })
 }
 function pause() {
   arreter()
   sauver()
   montrer(couche, 'pause', `<h2>${T.pause}</h2><nav>
     ${bouton('continuer', T.continuer, 'principal')}${boutonGalop()}
-    <div class="paire">${bouton('regle', T.regle)}${bouton('passer', T.passer)}</div>
+    <div class="paire">${bouton('regle', T.regle)}${bouton('passer', T.passer)}</div>${courant?.parcours === 'escape' ? bouton('escape', T.coffre.carte) : ''}
     <div class="paire">${bouton('carnet', T.carnet)}${bouton('accueil', T.accueil)}</div></nav>`)
 }
 
@@ -516,6 +552,7 @@ window.addEventListener('pagehide', () => sauver())
 // ---------- Commandes ----------
 const actions: Record<string, (arg: string) => void> = {
   route, accueil, histoire, bulle, carnet, reglages, galop, reprendre, pause, aide: (n) => (n ? donnerAide(Number(n) as 1 | 2 | 3) : aide()), regle,
+  escape, lieu: (id) => { sauvegarde.escape.aLire = ''; ouvrirLieu(id) }, vrai: (id) => pageVraie(id), vraiLu: () => { sauvegarde.escape.aLire = ''; sauver(); escape() },
   feria: (id) => (id ? ouvrir('feria', nouvelle(id)) : feria()),
   page: (n) => ouvrirPage(Number(n)),
   retourCarnet: () => (couche === 'accueil' ? accueil() : pause()),
@@ -539,7 +576,7 @@ const actions: Record<string, (arg: string) => void> = {
     repartir(!premiere)
   },
   continuer: () => { montrer(couche); repartir() },
-  passer: () => (courant!.fini ? suivre(courant!.parcours) : finir({ reussi: false }, true)),
+  passer: () => (instance?.passer && !courant!.fini ? (montrer(couche), instance.passer(), courant!.fini || repartir()) : courant!.fini ? suivre(courant!.parcours) : finir({ reussi: false }, true)),
   suite: () => suivre(courant!.parcours),
   maj: horsligne.installerMaj,
 }
@@ -550,6 +587,9 @@ app.addEventListener('click', (e) => {
   const [nom, arg = ''] = a.split(':')
   actions[nom](arg)
 })
+
+// Une étape franchie dans un coffret : l'aide affichée ne vaut plus.
+corps.addEventListener('etape', () => { indice.hidden = true })
 
 let doigt: { id: number; x: number; y: number; t: number; voie: number } | null = null
 jeu.addEventListener('pointerdown', (e) => {

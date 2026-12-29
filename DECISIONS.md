@@ -33,3 +33,14 @@
 - **Corrections après lecture des sources** : Hadrien (naissance discutée), vieille à la lampe (le récit de 1630 n'a pas de lampe), crocodile (seule l'ambassade est attestée), tour du monde (un seul navire boucle le tour, deux sont rentrés), Torre del Oro (la chaîne est donnée comme légende).
 - **Portes Souvenir** : uniquement sur des pages ouvertes. L'attente double après chaque bonne réponse et retombe à quatre portes après une erreur.
 - **Non fait** : thème sombre, sons.
+
+## Les huit coffrets
+
+- **Un coffret par époque, toujours en plein air.** Le joueur tourne autour d'un objet, le décor et l'horizon ne bougent jamais. Huit lieux, 34 énigmes de 18 sortes, 23 étapes où poser un objet au bon endroit.
+- **La 3D est faite sans bibliothèque.** Chaque face porte sa transformation complète et seules les faces tournées vers l'œil sont montrées. Rien ne dépend du tri des plans par le navigateur, qui varie entre Safari et Chrome.
+- **Un seul dessin par mécanisme**, en SVG, utilisé en miniature sur le coffret et en grand dans le gros plan. Ce qu'on change de près se voit donc de loin.
+- **Trois gestes suffisent** : glisser, toucher, choisir un objet puis toucher l'endroit. Les boutons fléchés permettent de tout faire à un pouce.
+- **Passer et la solution ne concernent que l'étape en cours**, pas le coffret entier. L'aide tourne le coffret vers le bon côté.
+- **Aucun ordre de jeu ne bloque.** Vérifié par 60 parties au hasard par lieu. Les énigmes de déduction ont une seule solution, vérifiée par énumération.
+- **Coffrets en cours conservés un par un**, dans la même sauvegarde que le reste. Une ancienne sauvegarde reçoit simplement un voyage neuf.
+- **Une page « Ce qui est vrai » après chaque lieu**, avec les étiquettes du Carnet. Les récits sans preuve sont donnés comme tels.

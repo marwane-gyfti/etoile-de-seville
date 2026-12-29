@@ -114,7 +114,33 @@ export const TEXTES = {
     bac: { nom: 'Le bac de Triana', regle: 'Touche une ou deux personnes du côté de la lanterne, puis Traverser. Aucun chronomètre, tu as tout ton temps.' },
     balance: { nom: 'La balance aux épices', regle: 'Trouve le sac le plus lourd en deux pesées. La balance ne te fera aucun cadeau.' },
     anneau: { nom: 'L’anneau du quai', regle: 'Compose le bon nombre sur les quatre roues, puis tourne l’anneau.' },
+    coffre: { nom: 'Les huit coffrets', regle: 'Glisse pour faire tourner le coffret, touche un mécanisme pour t’en approcher. Touche un objet de la sacoche, puis l’endroit où l’utiliser.' },
   } as Record<string, { nom: string; genre?: string; regle: string }>,
+
+  escape: 'Les huit coffrets',
+  escapeDetail: 'Escape game à travers l’histoire d’Espagne',
+  coffre: {
+    accroche: 'Inés Quiroga, horlogère, a caché les huit pièces d’une horloge à travers l’Espagne. Coffrets inventés, histoire vraie.',
+    ouvrir: (n: number, nom: string) => `${n}. ${nom}`,
+    refaire: 'Refaire ce coffret', vrai: 'Ce qui est vrai', carte: 'La carte', piece: (n: number) => `Pièce ${n} sur 8`,
+    finTitre: 'L’horloge est complète',
+    finTexte: 'Huit pièces, huit époques, une seule horloge. Inés Quiroga avait laissé un dernier mot sous le socle : « Merci au cheval. » Azafrán fait semblant de ne pas avoir lu.',
+    reculer: 'Reculer', sac: 'La sacoche est vide', lentille: 'La lentille',
+    tourne: { gauche: 'Tourner à gauche', droite: 'Tourner à droite', haut: 'Voir le dessus', bas: 'Voir le côté' },
+    trouve: (nom: string) => `${nom}, dans la sacoche`, tiroir: 'Un tiroir s’est ouvert', refus: 'Ça ne va pas ici', dejaOuvert: 'Ce mécanisme est résolu.',
+    oubli: (nom: string) => `Un tiroir est ouvert et il n’est pas vide : ${nom}.`, faits: (a: number, b: number) => `${a} sur ${b}`,
+    dieux: ['LUNE', 'MARS', 'MERCURE', 'JUPITER', 'VÉNUS', 'SATURNE', 'SOLEIL'], points: ['N', 'E', 'S', 'O'], vents: ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'],
+    romains: ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'],
+    sur: 'sur', vider: 'Reprendre', effacer: 'Effacer',
+    nim: { debut: 'À toi, ou à la cloche ?', cloche: (n: number) => `La cloche en prend ${n}. À toi.`, perdu: 'La cloche a pris le dernier', gagne: 'Le dernier est pour toi', encore: 'Une autre grappe', toi: 'À la cloche' },
+    gravures: {
+      tablette: ['Chaque jour', 'a son astre.', 'La Lune ouvre,', 'le Soleil ferme.', 'Saturne passe', 'juste avant lui.'],
+      sexta: ['À la sixième heure,', 'SEXTA,', 'Rome fait', 'une pause.'], pierre: ['La première pierre', 'fut posée en'],
+      jardinier: ['Le grenadier aime', 'le soleil du matin.', 'Le figuier et', 'le jasmin', 'se font face.', 'Le jasmin', 'fuit le sud.'],
+      pleiades: 'Pléiades', latin: [['FILIA', 'HIJA'], ['FARINA', 'HARINA'], ['MULIER', 'MUJER'], ['FOLIA', '?']],
+      vent: ['Aujourd’hui', 'SOLANO'], solano: ['Il vient du côté', 'où le soleil', 'se lève'], mars: 'MARS', saints: [['17', 'Patrice'], ['19', 'Joseph'], ['25', 'Annonciation']],
+    },
+  },
 
   stand: {
     justes: 'Cibles justes',

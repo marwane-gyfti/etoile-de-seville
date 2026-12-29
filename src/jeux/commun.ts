@@ -16,6 +16,7 @@ export interface Instance {
   marche(on: boolean): void
   detruire(): void
   aide?(n: 1 | 2 | 3): string // applique l'aide et renvoie son explication, 3 = solution
+  passer?(): void // jeux à plusieurs étapes : Passer et la solution ne concernent que l'étape en cours
 }
 export interface Jeu<S = any> {
   sorte: 'arcade' | 'enigme'
