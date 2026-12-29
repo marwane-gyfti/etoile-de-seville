@@ -15,6 +15,7 @@ const historique = (): Symbole[] => {
 function verifier(p: Porte, vus: Symbole[]): string[] {
   const v = valeurs(p)
   switch (p.type) {
+    case 'souvenir': return [] // testées dans histoire.test.ts
     case 'calcul': {
       const r = Function(`return ${p.sujet.replace(/×/g, '*').replace(/−/g, '-')}`)()
       return v.filter((x) => Number(x) === r)

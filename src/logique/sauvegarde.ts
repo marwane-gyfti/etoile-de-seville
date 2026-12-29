@@ -1,4 +1,5 @@
 import type { Course } from './course'
+import type { Souvenirs } from './souvenirs'
 import { niveauxNeufs, type Niveau, type Niveaux } from './portes'
 
 export const VERSION = 2
@@ -14,15 +15,16 @@ export interface Sauvegarde {
   dernier: NomParcours
   route: { n: number; derniers: string[]; enCours: EnCours | null }
   feria: { enCours: EnCours | null }
-  histoire: { pas: number; choix: Record<string, string>; enCours: EnCours | null }
-  carnet: number[] // pages lues, dans l'ordre
+  // etape : identifiant du pas en cours, vide avant de commencer. aLire : pages du Carnet gagnées, pas encore ouvertes.
+  histoire: { etape: string; choix: Record<string, string>; aLire: number[]; enCours: EnCours | null }
+  souvenirs: Souvenirs // pages lues du Carnet
 }
 type Stockage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export const neuve = (): Sauvegarde => ({
   version: VERSION, niveaux: niveauxNeufs(), vues: [], dernier: 'route',
   route: { n: 0, derniers: [], enCours: null }, feria: { enCours: null },
-  histoire: { pas: 0, choix: {}, enCours: null }, carnet: [],
+  histoire: { etape: '', choix: {}, aLire: [], enCours: null }, souvenirs: {},
 })
 
 // MIGRATIONS[n] transforme une sauvegarde de version n en version n + 1.

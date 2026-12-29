@@ -21,3 +21,15 @@
 - **Palmas** se joue entièrement à l'œil, sans le son.
 - **Toutes les énigmes se résolvent par déduction**, vérifié par solveur sur 1 000 grilles par type et par niveau. Les Canaux acceptent toute disposition qui arrose tous les massifs.
 - **Réparation du cache** : si l'appareil efface des fichiers, le jeu les reprend seul dès qu'il y a du réseau.
+
+## Lots P1b et P1c, l'histoire et le Carnet
+
+- **Trois chapitres, douze énigmes, trois choix.** Tout le contenu est en données dans `src/contenu/histoire.ts`. Un nouveau chapitre s'ajoute à la fin de `PAS`, la sauvegarde retient un identifiant et non un numéro.
+- **Les épreuves d'adresse de l'histoire sont variées** : la chevauchée alterne avec le panier, le stand, les palmas et le rebond.
+- **La frise du temps est verticale** (le premier en haut) : les noms complets restent lisibles à 18 px. Les phrases ont été adaptées, l'ordre est le même.
+- **La balance choisit toujours le résultat le moins favorable.** Si plusieurs sacs restent possibles après deux pesées, on reprend, même si le bon numéro était deviné.
+- **Énigmes de l'histoire à difficulté fixe** : elles ne modifient pas les niveaux des autres modes.
+- **Page 12 du Carnet** donnée par l'énigme 3.3, page 14 donnée avec la fin.
+- **Corrections après lecture des sources** : Hadrien (naissance discutée), vieille à la lampe (le récit de 1630 n'a pas de lampe), crocodile (seule l'ambassade est attestée), tour du monde (un seul navire boucle le tour, deux sont rentrés), Torre del Oro (la chaîne est donnée comme légende).
+- **Portes Souvenir** : uniquement sur des pages ouvertes. L'attente double après chaque bonne réponse et retombe à quatre portes après une erreur.
+- **Non fait** : thème sombre, sons.

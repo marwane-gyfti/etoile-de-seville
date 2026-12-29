@@ -1,4 +1,5 @@
 import { CATEGORIES, CATEGORIES_PROCHES, ENCRES, MOTS_ESPAGNOLS, SYMBOLES, type Symbole } from '../contenu/portes'
+import { CARNET } from '../contenu/carnet'
 import { TEXTES } from '../contenu/textes'
 import { choisir, entier, melanger, tirer, type Hasard } from './hasard'
 
@@ -7,7 +8,8 @@ export type TypePorte = (typeof TYPES_PORTE)[number]
 
 export interface Choix { texte?: string; symbole?: Symbole }
 export interface Porte {
-  type: TypePorte
+  type: TypePorte | 'souvenir'
+  page?: number // page du Carnet, pour les portes Souvenir
   consigne: string
   sujet: string // la partie mise en valeur, vide si la consigne suffit
   encre?: string // couleur du sujet, pour les couleurs piégées
@@ -133,6 +135,11 @@ function espagnol(h: Hasard, n: number): Porte {
   return { type: 'espagnol', consigne: TEXTES.portes.espagnol, sujet: bon[0], ...ranger(h, texte(bon[1]), [texte(x[1]), texte(y[1])]) }
 }
 
+export function porteSouvenir(h: Hasard, page: number): Porte {
+  const { question, reponses: [bon, x, y] } = CARNET[page - 1]
+  return { type: 'souvenir', page, consigne: question, sujet: '', ...ranger(h, texte(bon), [texte(x), texte(y)]) }
+}
+
 export function creerPorte(h: Hasard, type: TypePorte, niveau: number, vus: Symbole[]): Porte {
   if (type === 'memoire') return memoire(h, niveau, vus)
   const porte = { calcul, couleur, intrus, suite, espagnol }[type](h, niveau)
@@ -140,6 +147,6 @@ export function creerPorte(h: Hasard, type: TypePorte, niveau: number, vus: Symb
   return porte
 }
 
-export function typeSuivant(h: Hasard, dernier: TypePorte | null, vus: Symbole[]): TypePorte {
+export function typeSuivant(h: Hasard, dernier: Porte['type'] | null, vus: Symbole[]): TypePorte {
   return choisir(h, TYPES_PORTE.filter((t) => t !== dernier && (t !== 'memoire' || vus.length >= 2)))
 }

@@ -1,3 +1,5 @@
+import { CARNET } from './contenu/carnet'
+import { chapitre, CHEMINS, DECORS_CHAPITRES, PAGE_FINALE, PAS, pasSuivant, trouverPas, visibles } from './contenu/histoire'
 import { ETAPES, type Decor } from './contenu/route'
 import { TEXTES as T } from './contenu/textes'
 import * as horsligne from './horsligne'
@@ -7,8 +9,10 @@ import { avancer, COEURS, creerCourse, geste, multiplicateur, nouvelleGraine, ty
 import { NIVEAU_MAX, type Choix, type Porte } from './logique/portes'
 import { ARCADES, ENIGMES, PAR_ETAPE, prochaineEpreuve } from './logique/route'
 import { charger, enregistrer, type EnCours, type NomParcours } from './logique/sauvegarde'
+import { lirePage } from './logique/souvenirs'
 import { Rendu } from './rendu'
 import { svg } from './symboles'
+import { vignette } from './vignettes'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
@@ -59,7 +63,7 @@ function image(ts: number) {
   if (!enMarche) return
   const dt = Math.min(0.05, precedent ? (ts - precedent) / 1000 : 1 / 60)
   precedent = ts
-  for (const e of avancer(course, dt, sauvegarde.niveaux)) reagir(e)
+  for (const e of avancer(course, dt, sauvegarde.niveaux, sauvegarde.souvenirs)) reagir(e)
   rendu.dessiner(course, dt)
   majBarre()
   if (enMarche) requestAnimationFrame(image)
@@ -165,6 +169,9 @@ const bouton = (action: string, texte: string, classe = '', detail = '') =>
   `<button class="bouton ${classe}" data-a="${action}">${texte}${detail ? `<small>${detail}</small>` : ''}</button>`
 const boutonGalop = () => bouton('galop', T.galop, 'galop')
 const nomJeu = (id: string) => T.jeux[id].nom
+// Le pas de l'histoire en cours, si c'est bien l'histoire qui se joue.
+const pasJoue = () => (courant?.parcours === 'histoire' && !courant.fini ? trouverPas(sauvegarde.histoire.etape) : undefined)
+const nomCourant = () => { const p = pasJoue(); return p?.type === 'enigme' ? p.titre : nomJeu(courant!.ec.id) }
 const typeJeu = (id: string) => (id === 'chevauchee' ? 'chevauchee' : JEUX[id].sorte)
 
 function decor(d: Decor = ETAPES[0].decor) {
@@ -179,16 +186,19 @@ function accueil() {
   arreter()
   demonter()
   decor(etapeRoute().decor)
-  const d = sauvegarde.dernier, ec = sauvegarde[d].enCours
-  const pret = etat && (etat.pret ? `<b class="ok">✓</b> ${T.pret}` : T.pasPret)
+  const d = sauvegarde.dernier, h = sauvegarde.histoire, pas = trouverPas(h.etape), ec = sauvegarde[d].enCours
+  const reprise = d === 'histoire' ? pas && `${T.chapitre(chapitre(pas.id))}${'titre' in pas ? ` · ${pas.titre}` : ''}` : ec && `${T[d]} · ${nomJeu(ec.id)}`
+  const pret = etat && (etat.pret ? `<b class="ok">✓</b> ${T.pretCourt}` : T.pasPret)
+  const detailHistoire = pas ? T.chapitre(chapitre(pas.id)) : h.etape ? T.histoireFinie : T.histoireDetail
   montrer('accueil', 'accueil', `
     <header class="enseigne"><h1>${T.titre}</h1><p>${T.sousTitre}</p></header>
     <nav>
-      ${ec ? bouton('continuerPartie', T.continuer, 'principal', `${T[d]} · ${nomJeu(ec.id)}`) : ''}
-      ${ec && d === 'route' ? '' : bouton('route', T.route, ec ? '' : 'principal', ec ? '' : T.routeDetail)}
+      ${reprise ? bouton('continuerPartie', T.continuer, 'principal', reprise) : ''}
+      ${reprise && d === 'histoire' ? '' : bouton('histoire', T.histoire, reprise ? '' : 'principal', detailHistoire)}
+      ${reprise && d === 'route' ? '' : bouton('route', T.route, '', T.routeDetail)}
       <div class="paire">${bouton('feria', T.feria, '', T.feriaDetail)}${bouton('galop', T.galop, 'galop', T.galopDetail)}</div>
       ${horsligne.majPrete() ? bouton('maj', T.majPrete) : ''}
-      ${bouton('reglages', pret || T.reglages, 'discret')}
+      <div class="paire basse">${bouton('carnet', T.carnet, 'discret')}${bouton('reglages', pret || T.reglages, 'discret')}</div>
     </nav>`)
 }
 function feria() {
@@ -210,6 +220,7 @@ function nouvelle(id: string): EnCours {
 function demonter() {
   instance?.detruire()
   instance = null
+  message.className = ''
   corps.innerHTML = ''
   corps.onclick = null
 }
@@ -227,7 +238,7 @@ function ouvrir(parcours: NomParcours, ec: EnCours, reprise = false) {
     preparerCourse()
   } else {
     app.dataset.type = typeJeu(ec.id)
-    $('#nom').textContent = nomJeu(ec.id)
+    $('#nom').textContent = nomCourant()
     indice.hidden = true
     pied.innerHTML = `${typeJeu(ec.id) === 'enigme' ? `<button class="puce" data-a="aide">${T.aide}</button>` : ''}<button class="puce" data-a="passer">${T.passer}</button>`
     montrer('activite')
@@ -240,7 +251,8 @@ function ouvrir(parcours: NomParcours, ec: EnCours, reprise = false) {
       finir: (b) => { if (courant?.ec === ec) finir(b) },
     })
   }
-  if (!sauvegarde.vues.includes(ec.id)) return regle()
+  // Une énigme de l'histoire s'ouvre toujours sur sa mise en scène.
+  if (!sauvegarde.vues.includes(ec.id) || (!reprise && pasJoue()?.type === 'enigme')) return regle()
   repartir(reprise)
 }
 function preparerCourse() {
@@ -261,23 +273,26 @@ function repartir(avecDecompte = true) {
   }
 }
 function regle() {
-  const id = courant!.ec.id
+  const id = courant!.ec.id, pas = pasJoue()
   const lignes = id === 'chevauchee' ? T.aideLignes : [T.jeux[id].regle]
-  montrer(couche, 'regle', `<div class="carte"><h2>${nomJeu(id)}</h2><ul>${lignes.map((l) => `<li>${l}</li>`).join('')}</ul></div>
+  montrer(couche, 'regle', `<div class="carte"><h2>${nomCourant()}</h2>${pas?.type === 'enigme' ? `<p>${pas.intro}</p>` : ''}<ul>${lignes.map((l) => `<li>${l}</li>`).join('')}</ul></div>
     <nav>${bouton('regleLue', T.jouer, 'principal')}${boutonGalop()}</nav>`)
 }
 
 // ---------- Fin d'une épreuve ----------
 function finir(b: Bilan, passe = false) {
   if (!courant || courant.fini) return
+  const pas = pasJoue()
   courant.fini = true
   const { ec, parcours } = courant, type = typeJeu(ec.id)
   const n = niveauDe(ec.id)
-  if (type === 'enigme') n.niveau += passe || ec.aides >= 3 ? -1 : ec.aides === 0 ? 1 : 0
+  // Les énigmes de l'histoire ont une difficulté fixe, elles ne règlent pas celle des autres modes.
+  if (type === 'enigme' && parcours !== 'histoire') n.niveau += passe || ec.aides >= 3 ? -1 : ec.aides === 0 ? 1 : 0
   else if (type === 'arcade' && !passe) n.niveau += b.reussi ? 1 : -1
   n.niveau = Math.max(1, Math.min(NIVEAU_MAX, n.niveau))
   sauvegarde[parcours].enCours = null
   if (parcours === 'route') { sauvegarde.route.n++; sauvegarde.route.derniers = [...sauvegarde.route.derniers, ec.id].slice(-6) }
+  if (parcours === 'histoire') terminerPas(pas?.type === 'enigme' ? pas.pages : [])
   sauver()
   if (passe) { arreter(); return suivre(parcours) }
   if (type === 'enigme') {
@@ -297,6 +312,7 @@ function finir(b: Bilan, passe = false) {
 }
 function suivre(parcours: NomParcours) {
   if (parcours === 'feria') return feria()
+  if (parcours === 'histoire') return histoire()
   route()
 }
 function route() {
@@ -313,11 +329,80 @@ function route() {
   ouvrir('route', nouvelle(prochaineEpreuve(hasard, r.n, r.derniers)))
 }
 
+// ---------- L'histoire ----------
+function terminerPas(pages: number[]) {
+  const h = sauvegarde.histoire
+  h.aLire.push(...pages)
+  h.etape = pasSuivant(h.etape)
+  // La dernière page vient avec la fin.
+  if (h.etape === 'c3-epilogue') h.aLire.push(PAGE_FINALE)
+}
+function histoire() {
+  const h = sauvegarde.histoire
+  sauvegarde.dernier = 'histoire'
+  if (h.enCours) return ouvrir('histoire', h.enCours, true)
+  arreter()
+  demonter()
+  const premiere = !h.etape
+  h.etape ||= PAS[0].id
+  sauver()
+  const pas = trouverPas(h.etape), chap = pas ? chapitre(pas.id) : 3
+  decor(pas?.decor ?? DECORS_CHAPITRES[chap - 1])
+  if (h.aLire.length) return montrer('accueil', 'page', `${pageCarnet(h.aLire[0], T.nouvellePage)}<nav>${bouton('pageLue', T.suite, 'principal')}${boutonGalop()}</nav>`)
+  const bas = `<div class="paire">${boutonGalop()}${bouton('accueil', T.accueil)}</div></nav>`
+  if (!pas) return montrer('accueil', 'recit', `<div class="bulle"><h2>${T.finTitre}</h2><p>${T.finTexte}</p></div>
+    <nav>${bouton('route', T.route, 'principal')}<div class="paire">${bouton('autreFin', T.autreFin)}${bouton('recommencer', T.recommencer)}</div>${bas}`)
+  if (pas.type === 'scene') {
+    const c = pas.carreau
+    return montrer('accueil', 'scene', `<header><b>${T.chapitre(chap)}</b><h2>${pas.titre}</h2>${premiere ? `<p>${T.inventee}</p>` : ''}</header>
+      <div class="bulles">${c ? `<div class="carreau">${svg(c.symbole)}<b>${c.valeur}</b></div>` : ''}${visibles(pas.bulles, h.choix).map((b, i) => `<p class="${b.qui ? 'dit' : ''}"${i ? ' hidden' : ''}>${b.qui ? `<b>${b.qui}</b>` : ''}${b.t}</p>`).join('')}</div>
+      <nav>${bouton('bulle', T.suite, 'principal')}${bas}`)
+  }
+  if (pas.type === 'choix') return montrer('accueil', 'recit', `<div class="bulle"><h2>${pas.question}</h2></div>
+    <nav>${pas.options.map(([v, t]) => bouton(`choisir:${v}`, t, 'option')).join('')}${bas}`)
+  if (pas.type === 'enigme') return ouvrir('histoire', { id: pas.jeu, niveau: 1, etat: pas.etat(), aides: 0 })
+  const ec = nouvelle(pas.jeu)
+  if (pas.jeu === 'chevauchee') {
+    const chemin = pas.id === 'c2-course' ? CHEMINS[h.choix.chemin] : undefined
+    ec.etat.decor = chemin?.decor ?? pas.decor ?? DECORS_CHAPITRES[chap - 1]
+    ec.etat.obstacles = chemin?.obstacles
+  }
+  ouvrir('histoire', ec)
+}
+// Une bulle de plus, puis la suite de l'histoire.
+function bulle() {
+  const suivante = ecran.querySelector<HTMLElement>('.bulles p[hidden]')
+  if (suivante) { suivante.hidden = false; return }
+  terminerPas([])
+  sauver()
+  histoire()
+}
+
+// ---------- Le Carnet ----------
+const pageCarnet = (n: number, titre = T.page(n)) => {
+  const p = CARNET[n - 1]
+  return `<div class="carte feuille">${vignette(n)}<small>${titre}</small><h2>${p.titre}</h2><p>${p.texte}</p>
+    <p class="etiquette ${{ Attesté: 'atteste', Légende: 'legende', Discuté: 'discute' }[p.etiquette]}"><b>${p.etiquette}</b>${p.detail ? ` ${p.detail}` : ''}</p>
+    ${p.lieu ? `<p class="lieu"><b>${T.aVoir} :</b> ${p.lieu}</p>` : ''}</div>`
+}
+const lues = () => Object.keys(sauvegarde.souvenirs).map(Number).sort((a, b) => a - b)
+function carnet() {
+  const l = lues()
+  montrer(couche, 'carnet', `<h2>${T.carnetTitre}</h2>${l.length ? '' : `<p>${T.carnetVide}</p>`}
+    <div class="stands">${CARNET.map((p, i) => (l.includes(i + 1) ? bouton(`page:${i + 1}`, p.titre) : `<span class="bouton close">${T.page(i + 1)}</span>`)).join('')}</div>
+    <nav><div class="paire">${boutonGalop()}${bouton('retourCarnet', T.retour)}</div></nav>`)
+}
+function ouvrirPage(n: number) {
+  const l = lues(), i = l.indexOf(n)
+  montrer(couche, 'page', `${pageCarnet(n)}<nav><div class="paire">${i > 0 ? bouton(`page:${l[i - 1]}`, '←') : '<span></span>'}${i < l.length - 1 ? bouton(`page:${l[i + 1]}`, '→') : '<span></span>'}</div>
+    <div class="paire">${boutonGalop()}${bouton('carnet', T.carnet)}</div></nav>`)
+}
+
 // ---------- Aide et pause ----------
 function aide() {
   instance?.marche(false)
   const { id } = courant!.ec
-  montrer(couche, 'aide', `<div class="carte"><h2>${nomJeu(id)}</h2><p>${T.jeux[id].regle}</p></div><nav>
+  montrer(couche, 'aide', `<div class="carte"><h2>${nomCourant()}</h2><p>${T.jeux[id].regle}</p></div><nav>
     <div class="paire">${bouton('aide:1', `${T.indice} 1`)}${bouton('aide:2', `${T.indice} 2`)}</div>
     <div class="paire">${bouton('aide:3', T.solution)}${bouton('passer', T.passer)}</div>
     ${bouton('continuer', T.continuer, 'principal')}</nav>`)
@@ -327,7 +412,8 @@ function donnerAide(n: 1 | 2 | 3) {
   ec.aides = Math.max(ec.aides, n)
   montrer(couche)
   // Les jeux qui se jouent dans le temps (cloches) se relancent eux-mêmes dans aide().
-  const texte = instance!.aide!(n)
+  const pas = pasJoue(), generique = instance!.aide!(n)
+  const texte = (pas?.type === 'enigme' && pas.aides?.[n - 1]) || generique
   indice.textContent = texte
   indice.hidden = false
   sauver()
@@ -339,7 +425,7 @@ function pause() {
   montrer(couche, 'pause', `<h2>${T.pause}</h2><nav>
     ${bouton('continuer', T.continuer, 'principal')}${boutonGalop()}
     <div class="paire">${bouton('regle', T.regle)}${bouton('passer', T.passer)}</div>
-    ${bouton('accueil', T.accueil)}</nav>`)
+    <div class="paire">${bouton('carnet', T.carnet)}${bouton('accueil', T.accueil)}</div></nav>`)
 }
 
 async function reglages() {
@@ -429,9 +515,22 @@ window.addEventListener('pagehide', () => sauver())
 
 // ---------- Commandes ----------
 const actions: Record<string, (arg: string) => void> = {
-  route, accueil, reglages, galop, reprendre, pause, aide: (n) => (n ? donnerAide(Number(n) as 1 | 2 | 3) : aide()), regle,
+  route, accueil, histoire, bulle, carnet, reglages, galop, reprendre, pause, aide: (n) => (n ? donnerAide(Number(n) as 1 | 2 | 3) : aide()), regle,
   feria: (id) => (id ? ouvrir('feria', nouvelle(id)) : feria()),
-  continuerPartie: () => ouvrir(sauvegarde.dernier, sauvegarde[sauvegarde.dernier].enCours!, true),
+  page: (n) => ouvrirPage(Number(n)),
+  retourCarnet: () => (couche === 'accueil' ? accueil() : pause()),
+  pageLue: () => { lirePage(sauvegarde.souvenirs, sauvegarde.histoire.aLire.shift()!); sauver(); histoire() },
+  choisir: (v) => {
+    const pas = trouverPas(sauvegarde.histoire.etape)
+    if (pas?.type !== 'choix') return
+    sauvegarde.histoire.choix[pas.cle] = v
+    terminerPas([])
+    sauver()
+    histoire()
+  },
+  autreFin: () => { sauvegarde.histoire.etape = 'choix-fin'; histoire() },
+  recommencer: () => { sauvegarde.histoire = { etape: '', choix: {}, aLire: [], enCours: null }; histoire() },
+  continuerPartie: () => sauvegarde.dernier === 'histoire' ? histoire() : ouvrir(sauvegarde.dernier, sauvegarde[sauvegarde.dernier].enCours!, true),
   regleLue: () => {
     const { id } = courant!.ec, premiere = !sauvegarde.vues.includes(id)
     if (premiere) sauvegarde.vues.push(id)
@@ -440,13 +539,14 @@ const actions: Record<string, (arg: string) => void> = {
     repartir(!premiere)
   },
   continuer: () => { montrer(couche); repartir() },
-  passer: () => finir({ reussi: false }, true),
+  passer: () => (courant!.fini ? suivre(courant!.parcours) : finir({ reussi: false }, true)),
   suite: () => suivre(courant!.parcours),
   maj: horsligne.installerMaj,
 }
 app.addEventListener('click', (e) => {
   const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a
-  if (!a) return
+  // Dans une scène, toucher n'importe où fait avancer les bulles, sans jamais quitter la scène.
+  if (!a) { if (ecranNom === 'scene' && ecran.querySelector('.bulles p[hidden]')) bulle(); return }
   const [nom, arg = ''] = a.split(':')
   actions[nom](arg)
 })

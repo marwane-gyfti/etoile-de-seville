@@ -2,7 +2,8 @@
 // donc une partie se sauvegarde et se reprend au millimètre.
 import type { Symbole } from '../contenu/portes'
 import { choisir, entier, melanger, tirer, type Hasard } from './hasard'
-import { ajuster, creerPorte, typeSuivant, type Niveaux, type Porte, type TypePorte } from './portes'
+import { ajuster, creerPorte, porteSouvenir, typeSuivant, type Niveaux, type Porte } from './portes'
+import { noterSouvenir, souvenirDu, type Souvenirs } from './souvenirs'
 
 export type Mode = 'chevauchee' | 'galop'
 export type Sorte = 'cageot' | 'carreaux' | 'charrette' | 'guirlande' | 'orange' | 'azulejo'
@@ -12,6 +13,7 @@ export type Geste = 'gauche' | 'droite' | 'haut' | 'bas'
 export interface Course {
   mode: Mode
   decor?: { palette: number; silhouette: number }
+  obstacles?: Sorte[] // limite les obstacles, selon le chemin choisi dans l'histoire
   hasard: Hasard
   t: number // temps de jeu, hors pauses
   d: number // distance parcourue
@@ -33,7 +35,7 @@ export interface Course {
   dPorte: number
   dPorteApres: number
   porte: Porte | null // visible dès que la question s'affiche
-  dernierType: TypePorte | null
+  dernierType: Porte['type'] | null
   vus: Symbole[]
   finA: number | null
   finie: boolean
@@ -102,8 +104,8 @@ function creerRangee(c: Course, d: number, n: number) {
   const voies = melanger(h, [0, 1, 2])
   const p = tirer(h)
   const bloques = galop ? (p < 0.7 ? 1 : 2) : p < 0.5 - n * 0.03 ? 1 : p < (n < 3 ? 1 : 0.8) ? 2 : 3
-  const franchissables: Sorte[] = ['cageot', 'carreaux', 'guirlande']
-  const toutes: Sorte[] = galop ? ['cageot', 'carreaux', 'charrette'] : [...franchissables, 'charrette']
+  const toutes: Sorte[] = c.obstacles ?? (galop ? ['cageot', 'carreaux', 'charrette'] : ['cageot', 'carreaux', 'guirlande', 'charrette'])
+  const franchissables = toutes.filter((s) => s !== 'charrette')
   const rangee = voies.slice(0, bloques).map((voie, i): Element => ({
     voie, d, sorte: choisir(h, bloques === 3 && i === 0 ? franchissables : toutes),
   }))
@@ -145,14 +147,15 @@ function gagner(c: Course, points: number, serie: number) {
   return gain
 }
 
-function franchirPorte(c: Course, porte: Porte, v: number, niveaux: Niveaux, ev: Evenement[]) {
+function franchirPorte(c: Course, porte: Porte, v: number, niveaux: Niveaux, souvenirs: Souvenirs, ev: Evenement[]) {
   const juste = c.voie === porte.bonne
   c.passees++
   if (juste) {
     c.bonnes++
     gagner(c, 10, 5)
   } else c.serie = 0
-  ajuster(niveaux[porte.type], juste)
+  if (porte.type === 'souvenir') noterSouvenir(souvenirs, porte.page!, juste)
+  else ajuster(niveaux[porte.type], juste)
   if (c.mode === 'chevauchee') ajuster(niveaux.reflexes, !c.chocDepuisPorte)
   c.chocDepuisPorte = false
   if (porte.embleme) c.vus = [...c.vus, porte.embleme].slice(-5)
@@ -165,7 +168,7 @@ function franchirPorte(c: Course, porte: Porte, v: number, niveaux: Niveaux, ev:
   poserRelais(c)
 }
 
-export function avancer(c: Course, dt: number, niveaux: Niveaux): Evenement[] {
+export function avancer(c: Course, dt: number, niveaux: Niveaux, souvenirs: Souvenirs = {}): Evenement[] {
   const ev: Evenement[] = []
   if (c.finie) return ev
   dt = Math.min(dt, 0.05)
@@ -205,11 +208,15 @@ export function avancer(c: Course, dt: number, niveaux: Niveaux): Evenement[] {
     return ev
   }
   if (!c.porte && c.dPorte - c.d < REGLAGES[c.mode].lecture * v) {
-    const type = typeSuivant(c.hasard, c.dernierType, c.vus)
-    c.porte = creerPorte(c.hasard, type, niveaux[type].niveau, c.vus)
+    const page = souvenirDu(souvenirs, c.dernierType !== 'souvenir')
+    if (page) c.porte = porteSouvenir(c.hasard, page)
+    else {
+      const type = typeSuivant(c.hasard, c.dernierType, c.vus)
+      c.porte = creerPorte(c.hasard, type, niveaux[type].niveau, c.vus)
+    }
     ev.push({ type: 'question' })
   }
-  if (c.porte && c.d >= c.dPorte) franchirPorte(c, c.porte, v, niveaux, ev)
+  if (c.porte && c.d >= c.dPorte) franchirPorte(c, c.porte, v, niveaux, souvenirs, ev)
   return ev
 }
 
