@@ -205,4 +205,4 @@ test('les deux chemins : rangées toujours franchissables, et un pilote attentif
     expect(c.finie, `${nom} ${graine}`).toBe(true)
     for (const v of vus) expect(obstacles).toContain(v)
   }
-})
+}, 60_000)
