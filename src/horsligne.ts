@@ -9,28 +9,21 @@ async function empreinte(b: ArrayBuffer) {
 
 // Relit réellement chaque fichier dans le cache et compare son contenu à celui attendu.
 export async function verifier(): Promise<Etat> {
-  const vide: Etat = { pret: false, version: '', total: 0, valides: 0, manquants: [] }
+  const version = versionAffichee()
+  // Sans la liste des fichiers, elle est le premier élément manquant.
+  const vide: Etat = { pret: false, version, total: 0, valides: 0, manquants: ['precache.json'] }
   try {
-    const nom = (await caches.keys()).filter((k) => k.startsWith(PREFIXE)).sort()
     const actif = (await navigator.serviceWorker.getRegistration())?.active
-    for (const n of nom) {
-      const cache = await caches.open(n)
-      const rep = await cache.match(new URL('precache.json', document.baseURI).href)
-      if (!rep) continue
-      const liste: Liste = await rep.json()
-      // Le cache d'une mise à jour en attente n'est pas celui qui sert les pages.
-      if (liste.version !== versionAffichee()) continue
-      const manquants: string[] = []
-      for (const f of liste.fichiers) {
-        const r = await cache.match(new URL(f.url, document.baseURI).href)
-        if (!r || (await empreinte(await r.arrayBuffer())) !== f.hash) manquants.push(f.url)
-      }
-      return {
-        pret: !manquants.length && !!actif, version: liste.version,
-        total: liste.fichiers.length, valides: liste.fichiers.length - manquants.length, manquants,
-      }
+    const cache = await caches.open(PREFIXE + version)
+    const rep = await cache.match(new URL('precache.json', document.baseURI).href)
+    if (!rep) return vide
+    const liste: Liste = await rep.json()
+    const manquants: string[] = []
+    for (const f of liste.fichiers) {
+      const r = await cache.match(new URL(f.url, document.baseURI).href)
+      if (!r || (await empreinte(await r.arrayBuffer())) !== f.hash) manquants.push(f.url)
     }
-    return vide
+    return { pret: !manquants.length && !!actif, version, total: liste.fichiers.length, valides: liste.fichiers.length - manquants.length, manquants }
   } catch {
     return vide
   }
@@ -65,11 +58,14 @@ export async function demarrer(surChangement: () => void) {
 
 // Si l'appareil a effacé des fichiers, on les reprend dès qu'il y a du réseau.
 export async function reparer(etat: Etat) {
-  const cache = await caches.open(PREFIXE + etat.version)
-  for (const url of etat.manquants) {
-    try {
+  try {
+    const cache = await caches.open(PREFIXE + etat.version)
+    for (const url of etat.manquants) {
       const r = await fetch(url, { cache: 'reload' })
-      if (r.ok) await cache.put(new URL(url, document.baseURI).href, r)
-    } catch { return }
-  }
+      if (!r.ok) return
+      // Le site a peut-être déjà changé de version : ne jamais mélanger les deux.
+      if (url === 'precache.json' && (await r.clone().json()).version !== etat.version) return
+      await cache.put(new URL(url, document.baseURI).href, r)
+    }
+  } catch { /* pas de réseau : on réessaiera à la prochaine ouverture */ }
 }

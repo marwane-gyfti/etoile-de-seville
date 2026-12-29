@@ -12,8 +12,9 @@ function stockage(panneApres = Infinity) {
 }
 const enCours = () => {
   const s = neuve()
-  s.chevauchee = creerCourse('chevauchee', 3, s.niveaux)
-  for (let i = 0; i < 900; i++) avancer(s.chevauchee, 1 / 60, s.niveaux)
+  const etat = creerCourse('chevauchee', 3, s.niveaux)
+  for (let i = 0; i < 900; i++) avancer(etat, 1 / 60, s.niveaux)
+  s.route.enCours = { id: 'chevauchee', niveau: 1, etat, aides: 0 }
   return s
 }
 
@@ -34,7 +35,7 @@ test('première ouverture ou données illisibles : partie neuve, sans erreur', (
 
 test('écriture coupée n’importe où : la version précédente est retrouvée', () => {
   const st = stockage(), a = enCours(), b = neuve()
-  b.aideVue = true
+  b.vues = ['stand']
   enregistrer(st, a)
   enregistrer(st, b)
   const entier = st.m.get(CLE)!
@@ -61,4 +62,22 @@ test('un nouveau type de porte ajouté plus tard ne casse pas une ancienne sauve
   st.m.set(CLE, JSON.stringify(s))
   expect(charger(st).niveaux.calcul.niveau).toBe(6)
   expect(charger(st).niveaux.espagnol.niveau).toBe(1)
+})
+
+test('une partie du lot P0 (version 1) est reprise : niveaux, règle lue et chevauchée en cours', () => {
+  const st = stockage(), a = enCours()
+  const v1 = { version: 1, niveaux: { calcul: { niveau: 7, suite: 1 } }, aideVue: true, chevauchee: a.route.enCours!.etat }
+  st.m.set(CLE, JSON.stringify(v1))
+  const s = charger(st)
+  expect(s.niveaux.calcul).toEqual({ niveau: 7, suite: 1 })
+  expect(s.vues).toEqual(['chevauchee'])
+  expect(s.feria.enCours!.etat).toEqual(v1.chevauchee)
+  expect(s.dernier).toBe('feria')
+})
+
+test('un jeu en cours abîmé est abandonné sans toucher au reste', () => {
+  const st = stockage(), s: any = neuve()
+  s.route = { n: 9, derniers: ['stand'], enCours: { id: 'chevauchee', niveau: 1, etat: { d: 'x' } } }
+  st.m.set(CLE, JSON.stringify(s))
+  expect(charger(st).route).toEqual({ n: 9, derniers: ['stand'], enCours: null })
 })

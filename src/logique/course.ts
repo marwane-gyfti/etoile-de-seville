@@ -11,6 +11,7 @@ export type Geste = 'gauche' | 'droite' | 'haut' | 'bas'
 
 export interface Course {
   mode: Mode
+  decor?: { palette: number; silhouette: number }
   hasard: Hasard
   t: number // temps de jeu, hors pauses
   d: number // distance parcourue

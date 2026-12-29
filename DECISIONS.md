@@ -12,3 +12,12 @@
 - **Réglage des portes par niveau dès P0.** Trois lignes de code, et sans lui les essais ne diraient rien de la difficulté.
 - **Accueil P0** : la Route sans fin n'apparaît qu'une fois jouable.
 - **Au galop** accepte aussi une vraie glissade rapide, pour le joueur qui garde ses réflexes de la chevauchée.
+
+## Lot P1a, diversification
+
+- **La chevauchée n'est plus qu'un jeu sur dix.** Quatre nouveaux jeux d'adresse aux gestes différents : Stand de tir (viser), Palmas (rythme), Panier (fusion de fruits, physique), Rebond (casse-carreaux). Cinq énigmes : Cadenas, Canaux, Azulejos, Mosaïque, Cloches.
+- **La Feria** : menu libre pour choisir un jeu. La Route sans fin alterne adresse et énigme, et un jeu ne revient jamais avant deux autres du même genre.
+- **Aucun nouveau jeu ne fait perdre.** Panier plein : le marchand retire les petits fruits. Balle ratée : elle revient sur la planche.
+- **Palmas** se joue entièrement à l'œil, sans le son.
+- **Toutes les énigmes se résolvent par déduction**, vérifié par solveur sur 1 000 grilles par type et par niveau. Les Canaux acceptent toute disposition qui arrose tous les massifs.
+- **Réparation du cache** : si l'appareil efface des fichiers, le jeu les reprend seul dès qu'il y a du réseau.

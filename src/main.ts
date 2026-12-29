@@ -1,8 +1,12 @@
+import { ETAPES, type Decor } from './contenu/route'
 import { TEXTES as T } from './contenu/textes'
 import * as horsligne from './horsligne'
+import { JEUX } from './jeux'
+import type { Bilan, Instance } from './jeux/commun'
 import { avancer, COEURS, creerCourse, geste, multiplicateur, nouvelleGraine, type Course, type Evenement } from './logique/course'
-import type { Choix, Porte } from './logique/portes'
-import { charger, enregistrer } from './logique/sauvegarde'
+import { NIVEAU_MAX, type Choix, type Porte } from './logique/portes'
+import { ARCADES, ENIGMES, PAR_ETAPE, prochaineEpreuve } from './logique/route'
+import { charger, enregistrer, type EnCours, type NomParcours } from './logique/sauvegarde'
 import { Rendu } from './rendu'
 import { svg } from './symboles'
 
@@ -10,37 +14,46 @@ const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <canvas id="scene"></canvas>
   <div id="jeu" hidden>
-    <div id="barre">
-      <span id="coeurs" aria-label="Cœurs"></span>
-      <span id="score"></span><span id="multi"></span>
-      <button class="puce galop" data-a="galop">${T.galop}</button>
-      <button class="puce reprendre" data-a="reprendre">${T.reprendre}</button>
-      <button class="puce pause" data-a="pause" aria-label="${T.pause}"><i></i><i></i></button>
-    </div>
     <div id="question"></div>
-    <div id="message"></div>
     <button class="puce passer" data-a="passer">${T.passer}</button>
   </div>
+  <div id="activite" hidden>
+    <div id="corps"></div>
+    <p id="indice" hidden></p>
+    <div id="pied"></div>
+  </div>
+  <div id="barre" hidden>
+    <span id="coeurs" aria-label="Cœurs"></span>
+    <span id="score"></span><span id="multi"></span><span id="nom"></span>
+    <button class="puce galop" data-a="galop">${T.galop}</button>
+    <button class="puce reprendre" data-a="reprendre">${T.reprendre}</button>
+    <button class="puce pause" data-a="pause" aria-label="${T.pause}"><i></i><i></i></button>
+  </div>
+  <div id="message"></div>
   <div id="voile"></div>
   <div id="ecran"></div>
   <div id="decompte" hidden></div>
   <div id="tourner"><p>${T.tourner}</p></div>`
 const $ = <E extends HTMLElement>(s: string) => app.querySelector<E>(s)!
-const jeu = $('#jeu'), ecran = $('#ecran'), question = $('#question'), message = $('#message'), decompte = $('#decompte'), voile = $('#voile')
+const jeu = $('#jeu'), activite = $('#activite'), corps = $('#corps'), indice = $('#indice'), pied = $('#pied'), barre = $('#barre')
+const ecran = $('#ecran'), question = $('#question'), message = $('#message'), decompte = $('#decompte'), voile = $('#voile')
 
 const rendu = new Rendu($<HTMLCanvasElement>('#scene'))
 const sauvegarde = charger(localStorage)
 const sauver = () => enregistrer(localStorage, sauvegarde)
+const hasard = { graine: nouvelleGraine() }
 
-type NomEcran = 'accueil' | 'jeu' | 'pause' | 'aide' | 'arrivee' | 'reglages'
-let ecranActuel: NomEcran = 'accueil'
-let course: Course = sauvegarde.chevauchee ?? creerCourse('chevauchee', 1930, sauvegarde.niveaux)
+type Couche = 'accueil' | 'jeu' | 'activite'
+let couche: Couche = 'accueil'
+let ecranNom = ''
+let course: Course = creerCourse('chevauchee', 1930, sauvegarde.niveaux)
+let courant: { parcours: NomParcours; ec: EnCours; fini: boolean } | null = null
+let instance: Instance | null = null
 let enMarche = false
 let etat: horsligne.Etat | null = null
-// Ce que « Reprendre » restaure en quittant Au galop.
-let retour: { ecran: NomEcran; course: Course; html: string } | null = null
+let avantGalop: { couche: Couche; nom: string; html: string; course: Course } | null = null
 
-// ---------- Boucle ----------
+// ---------- Boucle de la chevauchée ----------
 let precedent = 0
 function image(ts: number) {
   if (!enMarche) return
@@ -59,25 +72,25 @@ function lancer() {
 }
 function arreter() {
   enMarche = false
+  instance?.marche(false)
   annulerDecompte()
 }
 
 // ---------- Barre et question ----------
 let vuBarre = ''
 let vuVoie = -1
+function compteur(score: number, multi = 0) {
+  $('#score').innerHTML = `${svg('orange')}${score}`
+  const m = $('#multi'), t = multi ? `×${multi}` : ''
+  if (m.textContent !== t) { m.textContent = t; animer(m, 'grandit') }
+  m.classList.toggle('actif', multi > 1)
+}
 function majBarre() {
-  const m = multiplicateur(course.serie)
-  const cle = `${course.coeurs}|${course.score}|${m}`
+  const m = multiplicateur(course.serie), cle = `${course.coeurs}|${course.score}|${m}`
   if (cle !== vuBarre) {
     vuBarre = cle
     $('#coeurs').textContent = '♥'.repeat(course.coeurs) + '♡'.repeat(COEURS - course.coeurs)
-    $('#score').innerHTML = `${svg('orange')}${course.score}`
-    const multi = $('#multi')
-    if (multi.textContent !== `×${m}`) {
-      multi.textContent = `×${m}`
-      animer(multi, 'grandit')
-    }
-    multi.classList.toggle('actif', m > 1)
+    compteur(course.score, m)
   }
   if (course.voie !== vuVoie) {
     vuVoie = course.voie
@@ -109,7 +122,6 @@ function dire(texte: string, classe = '') {
   animer(message, 'visible')
   finMessage = window.setTimeout(() => message.classList.remove('visible'), 1000)
 }
-
 function reagir(e: Evenement) {
   switch (e.type) {
     case 'question': return afficherQuestion(course.porte)
@@ -133,80 +145,201 @@ function reagir(e: Evenement) {
       finQuestion = window.setTimeout(() => afficherQuestion(null), e.juste ? 700 : 1000)
       return void sauver()
     }
-    case 'fin': return arriver()
+    case 'fin':
+      return finir({ reussi: true, lignes: [[T.score, course.score], [T.meilleureSerie, course.meilleure], [T.portesReussies, `${course.bonnes} / ${course.passees}`]] })
   }
 }
 
 // ---------- Écrans ----------
-function montrer(nom: NomEcran, html = '') {
-  ecranActuel = nom
-  jeu.hidden = nom !== 'jeu'
-  ecran.className = nom === 'jeu' ? '' : `ouvert ${nom}`
+// La couche est ce qui se joue, l'écran est ce qui se pose par-dessus.
+function montrer(c: Couche, nom = '', html = '') {
+  couche = c
+  ecranNom = nom
+  jeu.hidden = c !== 'jeu'
+  activite.hidden = c !== 'activite'
+  barre.hidden = c === 'accueil' || !!nom
+  ecran.className = nom ? `ouvert ${nom}` : ''
   ecran.innerHTML = html
 }
 const bouton = (action: string, texte: string, classe = '', detail = '') =>
   `<button class="bouton ${classe}" data-a="${action}">${texte}${detail ? `<small>${detail}</small>` : ''}</button>`
+const boutonGalop = () => bouton('galop', T.galop, 'galop')
+const nomJeu = (id: string) => T.jeux[id].nom
+const typeJeu = (id: string) => (id === 'chevauchee' ? 'chevauchee' : JEUX[id].sorte)
+
+function decor(d: Decor = ETAPES[0].decor) {
+  course = creerCourse('chevauchee', 1930, sauvegarde.niveaux)
+  course.decor = d
+  rendu.vider()
+  rendu.dessiner(course)
+}
+const etapeRoute = () => ETAPES[Math.floor(sauvegarde.route.n / PAR_ETAPE) % ETAPES.length]
 
 function accueil() {
   arreter()
-  course = sauvegarde.chevauchee ?? creerCourse('chevauchee', 1930, sauvegarde.niveaux)
-  rendu.vider()
-  rendu.dessiner(course)
+  demonter()
+  decor(etapeRoute().decor)
+  const d = sauvegarde.dernier, ec = sauvegarde[d].enCours
   const pret = etat && (etat.pret ? `<b class="ok">✓</b> ${T.pret}` : T.pasPret)
-  montrer('accueil', `
+  montrer('accueil', 'accueil', `
     <header class="enseigne"><h1>${T.titre}</h1><p>${T.sousTitre}</p></header>
     <nav>
-      ${bouton('jouer', sauvegarde.chevauchee ? T.continuer : T.chevaucher, 'principal')}
-      ${bouton('galop', T.galop, 'galop', T.galopDetail)}
+      ${ec ? bouton('continuerPartie', T.continuer, 'principal', `${T[d]} · ${nomJeu(ec.id)}`) : ''}
+      ${ec && d === 'route' ? '' : bouton('route', T.route, ec ? '' : 'principal', ec ? '' : T.routeDetail)}
+      <div class="paire">${bouton('feria', T.feria, '', T.feriaDetail)}${bouton('galop', T.galop, 'galop', T.galopDetail)}</div>
       ${horsligne.majPrete() ? bouton('maj', T.majPrete) : ''}
       ${bouton('reglages', pret || T.reglages, 'discret')}
     </nav>`)
 }
+function feria() {
+  arreter()
+  demonter()
+  decor(ETAPES[1].decor)
+  const groupe = (titre: string, ids: string[]) => `<h2>${titre}</h2><div class="stands">${ids.map((id) => bouton(`feria:${id}`, nomJeu(id), '', T.jeux[id].genre)).join('')}</div>`
+  montrer('accueil', 'feria', `${groupe(T.arcades, ARCADES)}${groupe(T.ouvertes, ENIGMES)}
+    <nav><div class="paire">${boutonGalop()}${bouton('accueil', T.accueil)}</div></nav>`)
+}
 
-function jouer(c: Course, avecDecompte: boolean) {
-  course = c
-  if (c.mode === 'chevauchee') sauvegarde.chevauchee = c
-  app.dataset.mode = c.mode
-  montrer('jeu')
+// ---------- Jeux ----------
+const niveauDe = (id: string) => (sauvegarde.niveaux[id] ??= { niveau: 1, suite: 0 })
+function nouvelle(id: string): EnCours {
+  const niveau = niveauDe(id).niveau
+  const etatJeu = id === 'chevauchee' ? creerCourse('chevauchee', nouvelleGraine(), sauvegarde.niveaux) : JEUX[id].creer(hasard, niveau)
+  return { id, niveau, etat: etatJeu, aides: 0 }
+}
+function demonter() {
+  instance?.detruire()
+  instance = null
+  corps.innerHTML = ''
+  corps.onclick = null
+}
+function ouvrir(parcours: NomParcours, ec: EnCours, reprise = false) {
+  arreter()
+  demonter()
+  courant = { parcours, ec, fini: false }
+  sauvegarde.dernier = parcours
+  sauvegarde[parcours].enCours = ec
+  sauver()
   message.className = ''
+  if (ec.id === 'chevauchee') {
+    course = ec.etat
+    if (parcours === 'route') course.decor ??= etapeRoute().decor
+    preparerCourse()
+  } else {
+    app.dataset.type = typeJeu(ec.id)
+    $('#nom').textContent = nomJeu(ec.id)
+    indice.hidden = true
+    pied.innerHTML = `${typeJeu(ec.id) === 'enigme' ? `<button class="puce" data-a="aide">${T.aide}</button>` : ''}<button class="puce" data-a="passer">${T.passer}</button>`
+    montrer('activite')
+    const racine = document.createElement('div')
+    racine.className = `racine ${ec.id}`
+    corps.replaceChildren(racine)
+    instance = JEUX[ec.id].monter({
+      racine, etat: ec.etat, niveau: ec.niveau, dire, compteur,
+      sauver: () => { if (courant?.ec === ec && !courant.fini) sauver() },
+      finir: (b) => { if (courant?.ec === ec) finir(b) },
+    })
+  }
+  if (!sauvegarde.vues.includes(ec.id)) return regle()
+  repartir(reprise)
+}
+function preparerCourse() {
+  app.dataset.type = course.mode
+  montrer('jeu')
   rendu.vider()
   vuBarre = ''
-  afficherQuestion(c.porte)
+  afficherQuestion(course.porte)
   majBarre()
-  rendu.dessiner(c)
-  if (avecDecompte) compter()
-  else lancer()
+  rendu.dessiner(course)
 }
-function nouvelleChevauchee() {
-  jouer(creerCourse('chevauchee', nouvelleGraine(), sauvegarde.niveaux), false)
-  sauver()
+// Relance ce qui est à l'écran. Les jeux d'adresse repartent après un décompte quand on les a quittés.
+function repartir(avecDecompte = true) {
+  if (couche === 'jeu') avecDecompte ? compter(lancer) : lancer()
+  else if (couche === 'activite' && !courant?.fini) {
+    if (avecDecompte && app.dataset.type === 'arcade') compter(() => instance?.marche(true))
+    else instance?.marche(true)
+  }
+}
+function regle() {
+  const id = courant!.ec.id
+  const lignes = id === 'chevauchee' ? T.aideLignes : [T.jeux[id].regle]
+  montrer(couche, 'regle', `<div class="carte"><h2>${nomJeu(id)}</h2><ul>${lignes.map((l) => `<li>${l}</li>`).join('')}</ul></div>
+    <nav>${bouton('regleLue', T.jouer, 'principal')}${boutonGalop()}</nav>`)
 }
 
+// ---------- Fin d'une épreuve ----------
+function finir(b: Bilan, passe = false) {
+  if (!courant || courant.fini) return
+  courant.fini = true
+  const { ec, parcours } = courant, type = typeJeu(ec.id)
+  const n = niveauDe(ec.id)
+  if (type === 'enigme') n.niveau += passe || ec.aides >= 3 ? -1 : ec.aides === 0 ? 1 : 0
+  else if (type === 'arcade' && !passe) n.niveau += b.reussi ? 1 : -1
+  n.niveau = Math.max(1, Math.min(NIVEAU_MAX, n.niveau))
+  sauvegarde[parcours].enCours = null
+  if (parcours === 'route') { sauvegarde.route.n++; sauvegarde.route.derniers = [...sauvegarde.route.derniers, ec.id].slice(-6) }
+  sauver()
+  if (passe) { arreter(); return suivre(parcours) }
+  if (type === 'enigme') {
+    // La grille résolue reste visible, le joueur enchaîne quand il veut.
+    instance?.marche(false)
+    if (ec.aides < 3) dire(T.resolu, 'bravo')
+    if (b.lignes) { indice.innerHTML = b.lignes.map(([k, v]) => `${k} : <b>${v}</b>`).join('<br>'); indice.hidden = false }
+    pied.innerHTML = bouton('suite', T.suite, 'principal')
+    return
+  }
+  arreter()
+  const mot = T.arrivee[(b.lignes?.length ?? 0) + Number(ec.id.length) & 3]
+  montrer(couche, 'bilan', `<div class="carte"><h2>${ec.id === 'chevauchee' ? T.arriveeTitre : nomJeu(ec.id)}</h2>
+    ${ec.id === 'chevauchee' ? `<p>${mot}</p>` : ''}<dl>${(b.lignes ?? []).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>
+    <nav>${bouton('suite', T.suite, 'principal')}${parcours === 'feria' ? bouton(`feria:${ec.id}`, T.encore) : ''}
+    <div class="paire">${boutonGalop()}${bouton('accueil', T.accueil)}</div></nav>`)
+}
+function suivre(parcours: NomParcours) {
+  if (parcours === 'feria') return feria()
+  route()
+}
+function route() {
+  const r = sauvegarde.route
+  if (r.enCours) return ouvrir('route', r.enCours, true)
+  if (r.n % PAR_ETAPE === 0 && ecranNom !== 'recit') {
+    const e = etapeRoute()
+    arreter()
+    demonter()
+    decor(e.decor)
+    return montrer('accueil', 'recit', `<div class="bulle"><h2>${e.nom}</h2><p>${e.texte}</p></div>
+      <nav>${bouton('route', T.suite, 'principal')}<div class="paire">${boutonGalop()}${bouton('accueil', T.accueil)}</div></nav>`)
+  }
+  ouvrir('route', nouvelle(prochaineEpreuve(hasard, r.n, r.derniers)))
+}
+
+// ---------- Aide et pause ----------
+function aide() {
+  instance?.marche(false)
+  const { id } = courant!.ec
+  montrer(couche, 'aide', `<div class="carte"><h2>${nomJeu(id)}</h2><p>${T.jeux[id].regle}</p></div><nav>
+    <div class="paire">${bouton('aide:1', `${T.indice} 1`)}${bouton('aide:2', `${T.indice} 2`)}</div>
+    <div class="paire">${bouton('aide:3', T.solution)}${bouton('passer', T.passer)}</div>
+    ${bouton('continuer', T.continuer, 'principal')}</nav>`)
+}
+function donnerAide(n: 1 | 2 | 3) {
+  const ec = courant!.ec
+  ec.aides = Math.max(ec.aides, n)
+  montrer(couche)
+  // Les jeux qui se jouent dans le temps (cloches) se relancent eux-mêmes dans aide().
+  const texte = instance!.aide!(n)
+  indice.textContent = texte
+  indice.hidden = false
+  sauver()
+  if (n === 3) finir({ reussi: true })
+}
 function pause() {
   arreter()
   sauver()
-  montrer('pause', `<h2>${T.pause}</h2><nav>
-    ${bouton('continuer', T.continuer, 'principal')}
-    ${bouton('galop', T.galop, 'galop')}
-    ${bouton('passer', T.passer)}
+  montrer(couche, 'pause', `<h2>${T.pause}</h2><nav>
+    ${bouton('continuer', T.continuer, 'principal')}${boutonGalop()}
+    <div class="paire">${bouton('regle', T.regle)}${bouton('passer', T.passer)}</div>
     ${bouton('accueil', T.accueil)}</nav>`)
-}
-
-function arriver() {
-  arreter()
-  const c = course
-  sauvegarde.chevauchee = null
-  sauver()
-  montrer('arrivee', `<div class="carte"><h2>${T.arriveeTitre}</h2>
-    <p>${T.arrivee[c.passees % T.arrivee.length]}</p>
-    <dl><dt>${T.score}</dt><dd>${c.score}</dd><dt>${T.meilleureSerie}</dt><dd>${c.meilleure}</dd>
-    <dt>${T.portesReussies}</dt><dd>${c.bonnes} / ${c.passees}</dd></dl></div>
-    <nav>${bouton('repartir', T.repartir, 'principal')}${bouton('galop', T.galop, 'galop')}${bouton('accueil', T.accueil)}</nav>`)
-}
-
-function aide() {
-  montrer('aide', `<div class="carte"><h2>${T.aideTitre}</h2><ul>${T.aide.map((l) => `<li>${l}</li>`).join('')}</ul></div>
-    <nav>${bouton('aideVue', T.aideBouton, 'principal')}${bouton('galop', T.galop, 'galop')}</nav>`)
 }
 
 async function reglages() {
@@ -215,47 +348,55 @@ async function reglages() {
     const reseau = !e ? T.verification : `<b class="${e.pret ? 'ok' : 'ko'}">${e.pret ? '✓ ' + T.pret : T.pasPret}</b>
       <br>${e.valides} ${T.pretDetail} ${e.total}
       ${e.manquants.length ? `<br>${T.manquants} : ${e.manquants.join(', ')}` : ''}`
-    montrer('reglages', `<div class="carte"><h2>${T.horsLigne}</h2>
+    montrer('accueil', 'reglages', `<div class="carte"><h2>${T.horsLigne}</h2>
       <p>${reseau}</p>
       <p>${sauver() ? T.sauvegardeOk : T.sauvegardeKo}</p>
       <p>${horsligne.installee() ? T.iconeOk : `${T.iconeKo}.<br>${T.installer}`}</p>
       <p class="version">${T.version} ${__APP_VERSION__} · ${horsligne.versionAffichee()}</p></div>
-      <nav>${bouton('reglages', T.reverifier)}${bouton('galop', T.galop, 'galop')}${bouton('accueil', T.accueil, 'principal')}</nav>`)
+      <nav>${bouton('reglages', T.reverifier)}${boutonGalop()}${bouton('accueil', T.accueil, 'principal')}</nav>`)
   }
   etat = null
   page()
   await controler()
-  if (ecranActuel === 'reglages') page()
+  if (ecranNom === 'reglages') page()
 }
-
-async function controler() {
-  etat = await horsligne.verifier()
-  if (etat.manquants.length && navigator.onLine) {
-    await horsligne.reparer(etat)
-    etat = await horsligne.verifier()
+let controle: Promise<void> | null = null
+// Un seul contrôle à la fois, sinon un résultat ancien pourrait remplacer un récent.
+const controler = (): Promise<void> => (controle ??= (async () => {
+  let e = await horsligne.verifier()
+  // Pendant la première installation, c'est le service worker qui télécharge.
+  const installe = (await navigator.serviceWorker?.getRegistration())?.active
+  for (let i = 0; i < 2 && installe && e.manquants.length && navigator.onLine; i++) {
+    await horsligne.reparer(e)
+    e = await horsligne.verifier()
   }
-}
+  etat = e
+  controle = null
+})())
 
 // ---------- Au galop ----------
 function galop() {
-  if (course.mode === 'galop' && ecranActuel === 'jeu') return
+  if (avantGalop) return
   arreter()
-  retour = { ecran: ecranActuel, course, html: ecran.innerHTML }
-  jouer(creerCourse('galop', nouvelleGraine(), sauvegarde.niveaux), false)
+  avantGalop = { couche, nom: ecranNom, html: ecran.innerHTML, course }
   sauver()
+  course = creerCourse('galop', nouvelleGraine(), sauvegarde.niveaux)
+  message.className = ''
+  preparerCourse()
+  lancer()
 }
 function reprendre() {
-  const r = retour!
-  retour = null
+  const a = avantGalop!
+  avantGalop = null
   arreter()
   sauver()
-  app.dataset.mode = 'chevauchee'
-  if (r.ecran === 'jeu') return jouer(r.course, true)
-  if (r.ecran === 'accueil') return accueil()
-  course = r.course
-  rendu.vider()
-  rendu.dessiner(course)
-  montrer(r.ecran, r.html)
+  message.className = ''
+  if (a.couche === 'accueil' && a.nom === 'accueil') return accueil()
+  course = a.course
+  if (a.couche === 'jeu') preparerCourse()
+  else { rendu.vider(); rendu.dessiner(course); if (a.couche === 'activite') app.dataset.type = typeJeu(courant!.ec.id) }
+  montrer(a.couche, a.nom, a.html)
+  if (!a.nom) repartir()
 }
 
 // ---------- Décompte et arrière-plan ----------
@@ -264,51 +405,56 @@ function annulerDecompte() {
   clearInterval(minuterie)
   decompte.hidden = true
 }
-function compter() {
-  arreter()
+function compter(puis: () => void) {
+  annulerDecompte()
   let n = 3
   decompte.textContent = String(n)
   decompte.hidden = false
   minuterie = window.setInterval(() => {
     if (--n > 0) return void (decompte.textContent = String(n))
     annulerDecompte()
-    lancer()
+    puis()
   }, 1000)
 }
-const couche = matchMedia('(orientation: landscape) and (max-height: 500px)')
+const couchee = matchMedia('(orientation: landscape) and (max-height: 500px)')
 function surVisibilite() {
-  if (document.hidden || couche.matches) {
-    if (ecranActuel === 'jeu') arreter()
+  if (document.hidden || couchee.matches) {
+    arreter()
     sauver()
-  } else if (ecranActuel === 'jeu') compter()
+  } else if (!ecranNom) repartir()
 }
 document.addEventListener('visibilitychange', surVisibilite)
-couche.addEventListener('change', surVisibilite)
+couchee.addEventListener('change', surVisibilite)
 window.addEventListener('pagehide', () => sauver())
 
 // ---------- Commandes ----------
-const actions: Record<string, () => void> = {
-  jouer: () => {
-    if (!sauvegarde.aideVue) aide()
-    else if (sauvegarde.chevauchee) jouer(sauvegarde.chevauchee, true)
-    else nouvelleChevauchee()
+const actions: Record<string, (arg: string) => void> = {
+  route, accueil, reglages, galop, reprendre, pause, aide: (n) => (n ? donnerAide(Number(n) as 1 | 2 | 3) : aide()), regle,
+  feria: (id) => (id ? ouvrir('feria', nouvelle(id)) : feria()),
+  continuerPartie: () => ouvrir(sauvegarde.dernier, sauvegarde[sauvegarde.dernier].enCours!, true),
+  regleLue: () => {
+    const { id } = courant!.ec, premiere = !sauvegarde.vues.includes(id)
+    if (premiere) sauvegarde.vues.push(id)
+    sauver()
+    montrer(couche)
+    repartir(!premiere)
   },
-  aideVue: () => { sauvegarde.aideVue = true; actions.jouer() },
-  repartir: nouvelleChevauchee,
-  continuer: () => jouer(course, true),
-  passer: arriver,
-  pause, accueil, reglages, galop, reprendre,
+  continuer: () => { montrer(couche); repartir() },
+  passer: () => finir({ reussi: false }, true),
+  suite: () => suivre(courant!.parcours),
   maj: horsligne.installerMaj,
 }
 app.addEventListener('click', (e) => {
   const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a
-  if (a) actions[a]()
+  if (!a) return
+  const [nom, arg = ''] = a.split(':')
+  actions[nom](arg)
 })
 
 let doigt: { id: number; x: number; y: number; t: number; voie: number } | null = null
 jeu.addEventListener('pointerdown', (e) => {
   if (course.mode === 'galop') {
-    if (!enMarche || (e.target as Element).closest('button')) return
+    if (!enMarche) return
     doigt = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, voie: course.voie }
     geste(course, e.clientX < innerWidth / 2 ? 'gauche' : 'droite')
   } else doigt = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, voie: course.voie }
@@ -332,12 +478,8 @@ jeu.addEventListener('pointermove', (e) => {
   doigt = { ...doigt, x: e.clientX, y: e.clientY }
 })
 for (const t of ['pointerup', 'pointercancel'] as const) jeu.addEventListener(t, () => { doigt = null })
-addEventListener('keydown', (e) => {
-  const g = ({ ArrowLeft: 'gauche', ArrowRight: 'droite', ArrowUp: 'haut', ArrowDown: 'bas' } as const)[e.key as 'ArrowUp']
-  if (g && enMarche && (course.mode === 'chevauchee' || g === ('gauche' as string) || g === ('droite' as string))) geste(course, g)
-})
 // Ni défilement, ni zoom, ni menu contextuel accidentels.
-document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest('.carte')) e.preventDefault() }, { passive: false })
+document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest('.defile')) e.preventDefault() }, { passive: false })
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault())
 
 // ---------- Départ ----------
@@ -348,8 +490,9 @@ new ResizeObserver(() => {
 rendu.dimensionner()
 accueil()
 const actualiser = async () => {
+  await controle
   await controler()
-  if (ecranActuel === 'accueil') accueil()
+  if (ecranNom === 'accueil' && !avantGalop) accueil()
 }
 void horsligne.demarrer(actualiser)
 void actualiser()

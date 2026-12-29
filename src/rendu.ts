@@ -4,16 +4,19 @@ import type { Symbole } from './contenu/portes'
 import { TRACES } from './symboles'
 
 interface Palette { ciel: string[]; soleil: string; loin: string; pres: string; bas: [string, string]; piste: [string, string]; ligne: string }
-const PALETTES: Record<Course['mode'], Palette> = {
-  chevauchee: {
-    ciel: ['#17386B', '#2A5C9A', '#5E93BF', '#A9C6CC', '#F0DDB0', '#F6C878'], soleil: '#FFF1CC',
-    loin: '#C58F5A', pres: '#8A4F33', bas: ['#6E8B47', '#67833F'], piste: ['#E9BE6C', '#E5B862'], ligne: '#FBF3E2',
-  },
-  galop: {
-    ciel: ['#0F1E3D', '#1D2F5E', '#4B3F78', '#94507A', '#DB7052', '#F6A94F'], soleil: '#FFD98A',
-    loin: '#6B3558', pres: '#33234A', bas: ['#3B5140', '#374C3B'], piste: ['#D79A54', '#D2944D'], ligne: '#FCE9C8',
-  },
+const CLAIR = { piste: ['#E9BE6C', '#E5B862'] as [string, string], ligne: '#FBF3E2' }
+const PALETTES: Palette[] = [
+  { ...CLAIR, ciel: ['#17386B', '#2A5C9A', '#5E93BF', '#A9C6CC', '#F0DDB0', '#F6C878'], soleil: '#FFF1CC', loin: '#C58F5A', pres: '#8A4F33', bas: ['#6E8B47', '#67833F'] },
+  { ...CLAIR, ciel: ['#17386B', '#1C6E8C', '#4AA0AC', '#97CBC0', '#E3E4BE', '#F7D794'], soleil: '#FFF6DA', loin: '#B5694A', pres: '#5F3A35', bas: ['#5C8A5E', '#558257'] },
+  { ciel: ['#17386B', '#4A5C9C', '#8D7FB4', '#D59FA9', '#F3C6A2', '#FBE0B0'], soleil: '#FFF3D6', loin: '#B77A74', pres: '#6A4152', bas: ['#7E8F55', '#76874E'], piste: ['#EBC58A', '#E6BF82'], ligne: '#FFF8EA' },
+  { ciel: ['#17386B', '#25679F', '#55A0CB', '#9CCBDB', '#DCE8D0', '#F4E3A6'], soleil: '#FFFBE8', loin: '#8FA36A', pres: '#4E6B3C', bas: ['#A9A04C', '#A19844'], piste: ['#E6C48B', '#E1BE83'], ligne: '#FFF8EA' },
+  { ciel: ['#12305F', '#2B3F7A', '#7A4A78', '#C75F4C', '#EE8F3E', '#FBC25A'], soleil: '#FFE7A8', loin: '#8A3F43', pres: '#47243A', bas: ['#5E6B3E', '#576438'], piste: ['#E0A459', '#DB9E52'], ligne: '#FCE9C8' },
+]
+const SOIR: Palette = {
+  ciel: ['#0F1E3D', '#1D2F5E', '#4B3F78', '#94507A', '#DB7052', '#F6A94F'], soleil: '#FFD98A',
+  loin: '#6B3558', pres: '#33234A', bas: ['#3B5140', '#374C3B'], piste: ['#D79A54', '#D2944D'], ligne: '#FCE9C8',
 }
+const paletteDe = (c: Course) => (c.mode === 'galop' ? SOIR : PALETTES[c.decor?.palette ?? 0])
 const POLICE = '"Avenir Next Condensed", "Futura", "Arial Narrow", sans-serif'
 const chemins = Object.fromEntries(
   Object.entries(TRACES).map(([k, v]) => [k, v.map(([d, c]) => [new Path2D(d), c] as const)]),
@@ -27,7 +30,7 @@ export class Rendu {
   private calque = document.createElement('canvas')
   private L = 0; private H = 0; private dpr = 1
   private horizon = 0; private sol = 0; private U = 0 // U = largeur d'un couloir au niveau du cheval
-  private modeFond: Course['mode'] | null = null
+  private cleFond = ''
   private eclats: Eclat[] = []
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -44,7 +47,7 @@ export class Rendu {
     this.horizon = this.H * 0.43
     this.sol = this.H * 0.85
     this.U = Math.min(this.L * 0.29, 150)
-    this.modeFond = null
+    this.cleFond = ''
   }
 
   // z = distance devant le cheval. Renvoie l'échelle, la position à l'écran s'en déduit.
@@ -65,8 +68,8 @@ export class Rendu {
   vider() { this.eclats = [] }
 
   dessiner(c: Course, dt = 0) {
-    const g = this.ctx, p = PALETTES[c.mode]
-    if (this.modeFond !== c.mode) this.peindreFond(c.mode)
+    const g = this.ctx, p = paletteDe(c), cle = c.mode + JSON.stringify(c.decor)
+    if (this.cleFond !== cle) { this.cleFond = cle; this.peindreFond(p, c.decor?.silhouette ?? 0) }
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.drawImage(this.fond, 0, 0)
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
@@ -89,9 +92,8 @@ export class Rendu {
     this.dessinerEclats(dt)
   }
 
-  private peindreFond(mode: Course['mode']) {
-    this.modeFond = mode
-    const p = PALETTES[mode], { L, horizon: h } = this
+  private peindreFond(p: Palette, silhouette: number) {
+    const { L, horizon: h } = this
     this.fond.width = this.canvas.width; this.fond.height = this.canvas.height
     const g = this.fond.getContext('2d')!
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
@@ -100,22 +102,8 @@ export class Rendu {
     p.ciel.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, h * bandes[i], L, h - h * bandes[i] + 1) })
     g.fillStyle = p.soleil
     g.beginPath(); g.arc(L * 0.7, h - 26, 34, 0, 7); g.fill()
-    // Galerie en arc de cercle de la place, puis ses deux tours.
     g.fillStyle = p.loin
-    g.fillRect(0, h - 26, L, 27)
-    g.fillRect(0, h - 31, L, 3)
-    g.fillStyle = p.ciel[4]
-    for (let x = 7; x < L; x += 15) { g.beginPath(); g.arc(x, h - 13, 4.5, Math.PI, 0); g.lineTo(x + 4.5, h); g.lineTo(x - 4.5, h); g.fill() }
-    g.fillStyle = p.loin
-    for (const x of [L * 0.2, L * 0.93]) {
-      g.fillRect(x - 9, h - 78, 18, 78); g.fillRect(x - 11, h - 80, 22, 4); g.fillRect(x - 6, h - 94, 12, 15)
-      g.beginPath(); g.moveTo(x - 7, h - 94); g.lineTo(x, h - 118); g.lineTo(x + 7, h - 94); g.fill()
-    }
-    // La Giralda, au loin.
-    const gx = L * 0.45
-    g.fillRect(gx - 8, h - 72, 16, 72); g.fillRect(gx - 6, h - 86, 12, 14); g.fillRect(gx - 4, h - 95, 8, 10)
-    g.beginPath(); g.moveTo(gx - 4, h - 95); g.lineTo(gx, h - 104); g.lineTo(gx + 4, h - 95); g.fill()
-    g.fillRect(gx - 0.8, h - 111, 1.6, 9)
+    ;[this.place, this.fleuve, this.clocher, this.collines][silhouette].call(this, g, p, L, h)
     // Cyprès, palmiers et haies au premier plan.
     g.fillStyle = p.pres
     g.fillRect(0, h - 7, L, 8)
@@ -132,6 +120,62 @@ export class Rendu {
         g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + dx * 0.6, py + dy - 5, px + dx, py + dy + 4); g.stroke()
       }
     }
+  }
+
+  private place(g: CanvasRenderingContext2D, p: Palette, L: number, h: number) {
+    // Galerie en arc de cercle de la place, puis ses deux tours.
+    g.fillStyle = p.loin
+    g.fillRect(0, h - 26, L, 27)
+    g.fillRect(0, h - 31, L, 3)
+    g.fillStyle = p.ciel[4]
+    for (let x = 7; x < L; x += 15) { g.beginPath(); g.arc(x, h - 13, 4.5, Math.PI, 0); g.lineTo(x + 4.5, h); g.lineTo(x - 4.5, h); g.fill() }
+    g.fillStyle = p.loin
+    for (const x of [L * 0.2, L * 0.93]) {
+      g.fillRect(x - 9, h - 78, 18, 78); g.fillRect(x - 11, h - 80, 22, 4); g.fillRect(x - 6, h - 94, 12, 15)
+      g.beginPath(); g.moveTo(x - 7, h - 94); g.lineTo(x, h - 118); g.lineTo(x + 7, h - 94); g.fill()
+    }
+    // La Giralda, au loin.
+    const gx = L * 0.45
+    g.fillRect(gx - 8, h - 72, 16, 72); g.fillRect(gx - 6, h - 86, 12, 14); g.fillRect(gx - 4, h - 95, 8, 10)
+    g.beginPath(); g.moveTo(gx - 4, h - 95); g.lineTo(gx, h - 104); g.lineTo(gx + 4, h - 95); g.fill()
+    g.fillRect(gx - 0.8, h - 111, 1.6, 9)
+  }
+  // Les quais, un pont à trois arches et la tour à douze pans.
+  private fleuve(g: CanvasRenderingContext2D, p: Palette, L: number, h: number) {
+    g.fillRect(0, h - 20, L, 21)
+    for (let i = 0; i < 12; i++) { const l = 22 + ((i * 13) % 17), t = 26 + ((i * 29) % 22); g.fillRect(i * (L / 11) - 10, h - t, l, t) }
+    const x = L * 0.27
+    g.fillRect(x - 19, h - 62, 38, 62); g.fillRect(x - 22, h - 66, 44, 6); g.fillRect(x - 10, h - 86, 20, 22); g.fillRect(x - 5, h - 97, 10, 12)
+    for (let i = -2; i <= 2; i++) g.fillRect(x + i * 9 - 2.5, h - 71, 5, 6)
+    g.fillStyle = '#4C8FA8'; g.fillRect(0, h - 11, L, 12)
+    g.fillStyle = p.loin; g.fillRect(L * 0.48, h - 26, L * 0.5, 7)
+    for (const k of [0.5, 0.64, 0.78, 0.92]) g.fillRect(L * k, h - 24, 7, 24)
+    g.strokeStyle = p.loin; g.lineWidth = 3
+    for (const k of [0.57, 0.71, 0.85]) { g.beginPath(); g.arc(L * k + 3, h - 6, L * 0.062, Math.PI, 0); g.stroke() }
+  }
+  // Une ville blanche autour de son clocher.
+  private clocher(g: CanvasRenderingContext2D, p: Palette, L: number, h: number) {
+    const x = L * 0.5
+    g.fillRect(x - 13, h - 96, 26, 96); g.fillRect(x - 16, h - 98, 32, 4); g.fillRect(x - 10, h - 116, 20, 19); g.fillRect(x - 6, h - 128, 12, 12)
+    g.beginPath(); g.moveTo(x - 6, h - 128); g.lineTo(x, h - 142); g.lineTo(x + 6, h - 128); g.fill()
+    g.fillStyle = p.ciel[4]; for (const y of [88, 66, 44]) for (const d of [-5, 5]) { g.beginPath(); g.arc(x + d, h - y, 2.6, Math.PI, 0); g.lineTo(x + d + 2.6, h - y + 7); g.lineTo(x + d - 2.6, h - y + 7); g.fill() }
+    for (let i = 0; i < 15; i++) {
+      const l = L / 13, t = 20 + ((i * 31) % 24), a = i * (L / 14) - 14
+      g.fillStyle = i % 3 ? '#F3E8D2' : '#E2D2B4'; g.fillRect(a, h - t, l, t)
+      g.fillStyle = p.loin; g.fillRect(a - 1, h - t - 4, l + 2, 5)
+      g.fillStyle = p.pres; g.fillRect(a + l * 0.3, h - t + 7, 4, 6); g.fillRect(a + l * 0.62, h - t + 7, 4, 6)
+    }
+  }
+  // Collines plantées d'oliviers, un village blanc au loin.
+  private collines(g: CanvasRenderingContext2D, p: Palette, L: number, h: number) {
+    g.globalAlpha = 0.55
+    g.beginPath(); g.moveTo(0, h); g.quadraticCurveTo(L * 0.2, h - 88, L * 0.48, h - 34); g.quadraticCurveTo(L * 0.78, h - 104, L, h - 48); g.lineTo(L, h); g.fill()
+    g.globalAlpha = 1
+    g.beginPath(); g.moveTo(0, h - 26); g.quadraticCurveTo(L * 0.3, h - 58, L * 0.62, h - 20); g.quadraticCurveTo(L * 0.84, h - 50, L, h - 24); g.lineTo(L, h); g.lineTo(0, h); g.fill()
+    for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? '#FFFFFF' : '#EFE3CB'; g.fillRect(L * 0.2 + i * 9, h - 50 - ((i * 7) % 11), 10, 14) }
+    g.fillStyle = '#FFFFFF'; g.fillRect(L * 0.27, h - 72, 7, 20)
+    g.fillStyle = p.pres
+    for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 53) % L, h - 11 - ((i * 7) % 20), 3.6, 0, 7); g.fill() }
   }
 
   private quad(couleur: string, a1: number, a2: number, s1: number, s2: number) {

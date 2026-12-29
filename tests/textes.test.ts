@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import * as portes from '../src/contenu/portes'
+import { ETAPES } from '../src/contenu/route'
+import { MOSAIQUES } from '../src/contenu/mosaiques'
 import { TEXTES } from '../src/contenu/textes'
 
 const INTERDITS = `avion avions vol vols aéroport altitude turbulence turbulences crash atterrissage décollage
@@ -10,12 +12,12 @@ explosion peur peurs respiration respire respirer souffle stress angoisse paniqu
 
 function* chaines(v: unknown): Generator<string> {
   if (typeof v === 'string') yield v
-  else if (typeof v === 'function') yield String(v(3))
+  else if (typeof v === 'function') { try { yield String(v(3, 'x')) } catch { /* fonction à objet, testée à part */ } }
   else if (v && typeof v === 'object') for (const x of Object.values(v)) yield* chaines(x)
 }
 const html = readFileSync('index.html', 'utf8').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')
 const manifeste = readFileSync('public/manifest.webmanifest', 'utf8')
-const toutes = [...chaines(TEXTES), ...chaines(portes), html, manifeste]
+const toutes = [...chaines(TEXTES), ...chaines(portes), ...chaines(ETAPES), ...chaines(MOSAIQUES.map((m) => m.nom)), html, manifeste]
 
 test('aucun mot interdit, ni tiret cadratin, ni point-virgule', () => {
   expect(toutes.length).toBeGreaterThan(100)
