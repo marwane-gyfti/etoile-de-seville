@@ -1,0 +1,14 @@
+# Décisions
+
+## Lot P0
+
+- **Service worker écrit à la main, sans `vite-plugin-pwa`.** Une cinquantaine de lignes suffisent. Chaque fichier est contrôlé par son empreinte SHA-256 à l'installation : s'il en manque un, l'ancienne version reste en place. L'écran « Prêt » relit le cache avec les mêmes empreintes.
+- **Barre d'état iOS classique, pas de bord à bord.** Le mode `black-translucent` a plusieurs défauts d'affichage signalés sur les iOS récents (WebKit 313800, 336512), et ce réglage est figé lors de l'ajout à l'écran d'accueil. L'heure du système reste donc visible en haut : une web app ne peut pas la masquer.
+- **Polices du système** (Futura, Avenir Next). Présentes sur iPhone, donc rien à télécharger.
+- **Les réponses s'affichent aussi dans la plaque du haut**, en trois colonnes qui correspondent aux couloirs. Sur les arches seules, elles seraient illisibles de loin.
+- **Porte Mémoire.** Chaque question montre un symbole « à retenir ». La porte demande le dernier ou l'avant-dernier, formulation sans ambiguïté sur ce qui compte comme une porte.
+- **Suites et intrus.** Une autre réponse défendable n'est jamais proposée. Les nombres intrus annoncent leur règle.
+- **Porte Souvenir** : arrive avec le Carnet, lot P1b.
+- **Réglage des portes par niveau dès P0.** Trois lignes de code, et sans lui les essais ne diraient rien de la difficulté.
+- **Accueil P0** : la Route sans fin n'apparaît qu'une fois jouable.
+- **Au galop** accepte aussi une vraie glissade rapide, pour le joueur qui garde ses réflexes de la chevauchée.
